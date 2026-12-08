@@ -18,9 +18,9 @@ def group_key(event):
 def unpack(record):
     return Observation(VehicleEvent.from_record(record),timestamp(record["available_at"]))
 
-def transition(state,item):
+def transition(state,item,*,mode="REPLAY"):
     """Return new state and status; invalidate on late/conflicting observation."""
-    record=item.record("REPLAY")
+    record=item.record(mode,item.available_at)
     cutoff=item.available_at.isoformat()
     group_key(item.event)
     if state is None:
@@ -43,6 +43,7 @@ class ReplayFeatureStore:
             raise ValueError("invalid replay run id")
         if type(ttl_seconds) is not int or not 1<=ttl_seconds<=3600:
             raise ValueError("invalid TTL")
+        self.mode="REPLAY"
         self.client=client
         self.prefix=f"transitflow:replay:{run_id}:"
         self.ttl=ttl_seconds
@@ -58,7 +59,7 @@ class ReplayFeatureStore:
                     pipe.watch(key)
                     raw=pipe.get(key)
                     state=json.loads(raw) if raw else None
-                    updated,status=transition(state,item)
+                    updated,status=transition(state,item,mode=self.mode)
                     pipe.multi()
                     pipe.set(key,json.dumps(updated,allow_nan=False),ex=self.ttl)
                     pipe.execute()
@@ -69,16 +70,27 @@ class ReplayFeatureStore:
     def get(self,event,asof):
         raw=self.client.get(self.key(event))
         if raw is None:
-            return {"status":"UNAVAILABLE","mode":"REPLAY"}
+            return {"status":"UNAVAILABLE","mode":self.mode}
         state=json.loads(raw)
         if asof.utcoffset() is None or timestamp(state["last_available_at"])>asof:
-            return {"status":"STALE_OR_UNAVAILABLE","mode":"REPLAY"}
+            return {"status":"STALE_OR_UNAVAILABLE","mode":self.mode}
         if state["invalid"] or not state["previous"]:
-            return {"status":"WARMUP_OR_CONFLICT","mode":"REPLAY"}
+            return {"status":"WARMUP_OR_CONFLICT","mode":self.mode}
         try:
             values=movement_features(unpack(state["previous"]),unpack(state["current"]),asof)
         except ValueError:
-            return {"status":"STALE_OR_UNAVAILABLE","mode":"REPLAY"}
-        return {"status":"READY","mode":"REPLAY","feature_version":FEATURE_VERSION,
+            return {"status":"STALE_OR_UNAVAILABLE","mode":self.mode}
+        return {"status":"READY","mode":self.mode,"feature_version":FEATURE_VERSION,
                 "features":dict(zip(FEATURE_NAMES,values)),
                 "asof":asof.isoformat(),"trained_model":False}
+
+class LiveOriginFeatureStore(ReplayFeatureStore):
+    """Isolated bounded live-origin snapshot cache, never a live serving guarantee."""
+    def __init__(self,client,run_id,ttl_seconds=300):
+        super().__init__(client,run_id,ttl_seconds)
+        self.mode="LIVE"
+        self.prefix=f"transitflow:live-origin:{run_id}:"
+    def put(self,item):
+        if item.event.source!="mta:gtfs-rt":
+            raise ValueError("unexpected live source")
+        return super().put(item)

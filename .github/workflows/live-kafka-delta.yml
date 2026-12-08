@@ -8,12 +8,21 @@ on:
       - .github/workflows/live-kafka-delta.yml
       - src/transitflow/live_kafka.py
       - tests/live_delta_smoke.py
+      - tests/live_features_smoke.py
+      - src/transitflow/live_features.py
+      - src/transitflow/feature_store.py
 permissions:
   contents: read
 jobs:
   live:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 20
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 127.0.0.1:6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       PYTHONPATH: src
       SPARK_LOCAL_IP: "127.0.0.1"
@@ -29,7 +38,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - run: python -m pip install -r requirements-ingestion.txt -r requirements-delta.txt
+      - run: python -m pip install -r requirements-ingestion.txt -r requirements-delta.txt -r requirements-redis.txt
       - name: Start isolated broker
         run: |
           set -euo pipefail
@@ -45,6 +54,8 @@ jobs:
         run: python -m transitflow.live_kafka --route M15 --snapshots 2 --output live-acquisition.json
       - name: Audit live snapshot events through Delta Lake
         run: python tests/live_delta_smoke.py
+      - name: Materialize validated live-origin features in Redis
+        run: python tests/live_features_smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -52,6 +63,7 @@ jobs:
           path: |
             live-acquisition.json
             live-delta-report.json
+            live-features-report.json
           retention-days: 7
       - name: Stop broker
         if: always()

@@ -1,0 +1,33 @@
+name: Replay browser integration
+on:
+  push:
+    branches:
+      - engineering/phase-08-09-tracking
+    paths:
+      - src/transitflow/dashboard.py
+      - src/transitflow/serving.py
+      - tests/browser_smoke.py
+      - .github/workflows/browser-smoke.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-ingestion.txt -r requirements-serving.txt playwright==1.51.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/browser_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: replay-browser-screenshots
+          path: artifacts/replay-*.png
+          retention-days: 7

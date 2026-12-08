@@ -24,10 +24,10 @@ a{color:#7dd3fc}footer{color:#94a3b8;font-size:.9rem}
 const el=id=>document.getElementById(id);
 const previous={source:"synthetic-fixture",vehicle_id:"example-1",route_id:"example-route",trip_id:"example-trip",latitude:40.75,longitude:-73.97,observed_at:"2026-10-07T12:00:00Z",available_at:"2026-10-07T12:00:05Z"};
 const current={...previous,latitude:40.751,observed_at:"2026-10-07T12:00:30Z",available_at:"2026-10-07T12:00:35Z"};
-function reset(){el("payload").value=JSON.stringify({mode:"SYNTHETIC",asof:current.available_at,previous,current},null,2);}
+function reset(){el("payload").value=JSON.stringify({mode:"SYNTHETIC",asof:current.available_at,previous,current},null,2);el("value").textContent="—";el("output").textContent="";el("description").textContent="No prediction requested.";el("status").textContent="";}
 reset();el("reset").onclick=reset;
 fetch("/health",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(x=>{el("health").textContent=x.mode+" | "+x.model+" | trained model loaded: "+x.trained_model_loaded}).catch(()=>{el("health").textContent="Local API unavailable"});
-el("run").onclick=async()=>{el("run").disabled=true;el("status").textContent="Evaluating…";el("value").textContent="—";el("output").textContent="";el("description").textContent="";
+el("run").onclick=async()=>{el("run").disabled=true;el("reset").disabled=true;el("status").textContent="Evaluating…";el("value").textContent="—";el("output").textContent="";el("description").textContent="";
 try{const body=JSON.parse(el("payload").value);const response=await fetch("/v1/movement",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const result=await response.json();el("output").textContent=JSON.stringify(result,null,2);if(!response.ok){el("status").textContent="Rejected (HTTP "+response.status+")";return;}el("value").textContent=result.prediction_m.toFixed(2)+" m";el("description").textContent=result.mode+" · displacement baseline · 60–90 second target window";el("status").textContent="Completed";}
-catch(e){el("status").textContent="Request failed: "+e.message;}finally{el("run").disabled=false;}};
+catch(e){el("status").textContent="Request failed: "+e.message;}finally{el("run").disabled=false;el("reset").disabled=false;}};
 </script></body></html>"""

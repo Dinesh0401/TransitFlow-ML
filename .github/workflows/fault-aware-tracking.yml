@@ -7,6 +7,7 @@ on:
     paths:
       - src/transitflow/fault_aware.py
       - src/transitflow/tracking.py
+      - src/transitflow/artifact_contract.py
       - requirements-tracking.txt
       - .github/workflows/fault-aware-tracking.yml
 permissions:

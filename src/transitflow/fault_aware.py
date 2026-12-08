@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 from statistics import median
 from .history import download
+from .artifact_contract import describe
 from .ingestion import read_archive
 from .movement import build_examples
 from .multiday import purge_days,evaluate
@@ -61,10 +62,17 @@ def experiment(raw_days,model_output):
     target=Path(model_output)
     target.parent.mkdir(parents=True,exist_ok=True)
     # LightGBM native text, not pickle; candidate only, no production serving.
-    with target.open("x",encoding="utf-8") as f:
-        f.write(point.booster_.model_to_string())
+    from lightgbm import Booster
+    native=point.booster_.model_to_string().encode("utf-8")
+    manifest=describe(native)
+    restored=Booster(model_str=native.decode("utf-8"))
+    probe=X(splits[3]["clean"][:100])
+    if not np.allclose(point.predict(probe),restored.predict(probe),rtol=1e-12,atol=1e-9):
+        raise ValueError("native model round-trip prediction mismatch")
+    with target.open("xb") as f:
+        f.write(native)
     return {"mode":"REPLAY","task":"retrospective GPS displacement, NOT stop ETA",
-            "training_augmented_examples":len(train),"clean_split_sizes":list(map(len,clean)),
+            "candidate_artifact":manifest,"native_roundtrip_verified":True,"training_augmented_examples":len(train),"clean_split_sizes":list(map(len,clean)),
             "calibration_radii_m":radii,"worst_calibration_radius_m":radius,
             "validation":{name:score(splits[1][name]) for name in MODERATE},
             "scenarios":results,"limitations":["single route; first-N archive sampling",

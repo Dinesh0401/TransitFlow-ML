@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 from .promotion import decide
+from .artifact_contract import verify
 
 EXPERIMENT="transitflow-movement-research"
 
@@ -19,6 +20,9 @@ def track(report_path,model_path,tracking_uri,*,git_sha):
     if len(report_raw)>4*1024*1024 or len(model_raw)>32*1024*1024:
         raise ValueError("artifact budget exceeded")
     report=json.loads(report_raw)
+    manifest=verify(model_raw,report)
+    if report.get('native_roundtrip_verified') is not True:
+        raise ValueError('missing native model round-trip evidence')
     decision=decide(report)
     mlflow.set_tracking_uri(tracking_uri)
     mlflow.set_registry_uri(tracking_uri)
@@ -30,7 +34,7 @@ def track(report_path,model_path,tracking_uri,*,git_sha):
     with mlflow.start_run(run_name="historical-research-candidate") as run:
         mlflow.log_params({"git_sha":git_sha,"feature_version":"movement-v1","mode":"REPLAY",
             "report_sha256":hashlib.sha256(report_raw).hexdigest(),
-            "model_sha256":hashlib.sha256(model_raw).hexdigest()})
+            "model_sha256":manifest["sha256"]})
         mlflow.set_tags({"decision":decision["decision"],"production_promotion":"false",
                          "live_serving":"false","task":"movement_not_stop_eta"})
         for scenario,metrics in report.get("scenarios",{}).items():
@@ -43,7 +47,7 @@ def track(report_path,model_path,tracking_uri,*,git_sha):
         version=mlflow.register_model(info.model_uri,name)
         client=MlflowClient()
         for key,value in {"decision":decision["decision"],"production_promotion":"false",
-                          "live_serving":"false","feature_version":"movement-v1"}.items():
+                          "live_serving":"false","feature_version":"movement-v1","model_sha256":manifest["sha256"]}.items():
             client.set_model_version_tag(name,version.version,key,value)
         return {"run_id":run.info.run_id,"registered_model":name,"version":str(version.version),
                 "decision":decision["decision"],"production_promotion":False,"live_serving":False}

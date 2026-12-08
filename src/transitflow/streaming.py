@@ -2,13 +2,36 @@
 import argparse
 from pathlib import Path
 
-def session():
+def session(storage="parquet"):
     from pyspark.sql import SparkSession
-    return (SparkSession.builder.appName("TransitFlow").config("spark.sql.session.timeZone", "UTC")
-            .config("spark.sql.shuffle.partitions", "2").getOrCreate())
+    builder=(SparkSession.builder.appName("TransitFlow").config("spark.sql.session.timeZone","UTC")
+             .config("spark.sql.shuffle.partitions","2"))
+    if storage=="delta":
+        from delta import configure_spark_with_delta_pip
+        builder=builder.config("spark.sql.extensions","io.delta.sql.DeltaSparkSessionExtension").config(
+            "spark.sql.catalog.spark_catalog","org.apache.spark.sql.delta.catalog.DeltaCatalog")
+        return configure_spark_with_delta_pip(builder).getOrCreate()
+    if storage!="parquet":
+        raise ValueError("unsupported storage")
+    return builder.getOrCreate()
 
-def bronze(spark, root, *, brokers=None, topic=None, input_dir=None):
+def ensure_storage(root,storage):
+    """Prevent reuse of checkpoints across different storage formats."""
+    if storage not in {"parquet","delta"}:
+        raise ValueError("unsupported storage")
+    root=Path(root)
+    root.mkdir(parents=True,exist_ok=True)
+    marker=root/"storage-format.txt"
+    try:
+        with marker.open("x",encoding="utf-8") as f:
+            f.write(storage)
+    except FileExistsError:
+        if marker.read_text()!=storage:
+            raise ValueError("storage format mismatch: use separate root")
+
+def bronze(spark, root, *, brokers=None, topic=None, input_dir=None, storage="parquet"):
     from pyspark.sql import functions as F
+    ensure_storage(root,storage)
     if (brokers is None) == (input_dir is None):
         raise ValueError("select exactly one Kafka or file source")
     if brokers:
@@ -23,18 +46,20 @@ def bronze(spark, root, *, brokers=None, topic=None, input_dir=None):
                   .select(F.col("value").alias("raw"), F.lit(None).cast("string").alias("topic"),
                           F.lit(None).cast("int").alias("partition"), F.lit(None).cast("long").alias("offset")))
     root = Path(root)
-    query = (stream.writeStream.format("parquet").outputMode("append")
+    query = (stream.writeStream.format(storage).outputMode("append")
              .option("checkpointLocation", str(root / "checkpoints/bronze"))
              .trigger(availableNow=True).start(str(root / "bronze")))
     query.awaitTermination()
 
-def silver(spark, root, watermark="10 minutes"):
+def silver(spark, root, watermark="10 minutes", *, storage="parquet"):
     from pyspark.sql import functions as F, types as T
+    ensure_storage(root,storage)
     root = Path(root)
     schema = T.StructType([T.StructField("raw", T.StringType()), T.StructField("topic", T.StringType()),
                            T.StructField("partition", T.IntegerType()), T.StructField("offset", T.LongType())])
     event_schema = "schema_version INT, source STRING, vehicle_id STRING, route_id STRING, trip_id STRING, observed_at STRING, available_at STRING, latitude DOUBLE, longitude DOUBLE, event_id STRING, mode STRING"
-    raw = spark.readStream.schema(schema).parquet(str(root / "bronze"))
+    raw = (spark.readStream.format("delta").load(str(root/"bronze")) if storage=="delta"
+           else spark.readStream.schema(schema).parquet(str(root/"bronze")))
     parsed = (raw.select("raw", "topic", "partition", "offset", F.from_json("raw", event_schema).alias("e"))
               .select("raw", "topic", "partition", "offset", "e.*")
               .withColumn("event_time", F.to_timestamp("observed_at"))
@@ -51,13 +76,13 @@ def silver(spark, root, watermark="10 minutes"):
     # Bronze retains all raw messages; quarantine invalid messages independently.
     bad = (parsed.where(~valid).select("raw","topic","partition","offset")
            .withColumn("reason", F.lit("invalid_event_contract")))
-    q = (bad.writeStream.format("parquet").outputMode("append")
+    q = (bad.writeStream.format(storage).outputMode("append")
          .option("checkpointLocation", str(root / "checkpoints/quarantine"))
          .trigger(availableNow=True).start(str(root / "quarantine")))
     q.awaitTermination()
     clean = (parsed.where(valid).drop("raw").withWatermark("event_time", watermark)
              .dropDuplicatesWithinWatermark(["event_id"]))
-    q = (clean.writeStream.format("parquet").outputMode("append")
+    q = (clean.writeStream.format(storage).outputMode("append")
          .option("checkpointLocation", str(root / "checkpoints/silver"))
          .trigger(availableNow=True).start(str(root / "silver")))
     q.awaitTermination()
@@ -68,11 +93,12 @@ def main(argv=None):
     p.add_argument("--input-dir")
     p.add_argument("--brokers")
     p.add_argument("--topic",default="transitflow.observations")
+    p.add_argument("--storage",choices=("parquet","delta"),default="parquet")
     args = p.parse_args(argv)
-    spark = session()
+    spark = session(args.storage)
     try:
-        bronze(spark,args.root,brokers=args.brokers,topic=args.topic,input_dir=args.input_dir)
-        silver(spark,args.root)
+        bronze(spark,args.root,brokers=args.brokers,topic=args.topic,input_dir=args.input_dir,storage=args.storage)
+        silver(spark,args.root,storage=args.storage)
     finally:
         spark.stop()
 

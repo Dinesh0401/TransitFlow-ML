@@ -21,6 +21,11 @@ def main(argv=None):
         random_state=42,early_stopping=False)
     model.fit([x.features for x in train],[x.target for x in train])
     center=median(x.target for x in train)
+    from .uncertainty import calibrate, assess
+    val_pred=[max(0,float(v)) for v in model.predict([x.features for x in val])]
+    test_pred=[max(0,float(v)) for v in model.predict([x.features for x in test])]
+    radius=calibrate([x.target for x in val],val_pred,alpha=.1)
+    uncertainty=assess([x.target for x in test],test_pred,radius)
     def evaluate(rows):
         actual=[x.target for x in rows]
         preds={"train_median":[center]*len(rows),
@@ -36,7 +41,7 @@ def main(argv=None):
             "validation_first_prediction":val[0].asof.isoformat(),
             "validation_last_label":max(x.label_available for x in val).isoformat(),
             "test_first_prediction":test[0].asof.isoformat(),
-            "validation":evaluate(val),"test":evaluate(test),
+            "validation":evaluate(val),"test":evaluate(test),"uncertainty":uncertainty,
             "limitations":["single archived sample","retrospective target eligibility","variable target horizon",
                            "no verified stop labels","not a deployed model","no route-held-out evaluation"]}
     print(json.dumps(report,indent=2))

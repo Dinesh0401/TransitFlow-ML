@@ -8,6 +8,7 @@ on:
       - src/transitflow/tcn_benchmark.py
       - src/transitflow/sequence.py
       - src/transitflow/movement.py
+      - src/transitflow/ingestion.py
       - .github/workflows/tcn-benchmark.yml
 permissions:
   contents: read

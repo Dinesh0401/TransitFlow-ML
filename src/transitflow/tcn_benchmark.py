@@ -110,8 +110,10 @@ def main():
     groups=[]; manifests=[]
     for day in DAYS:
         path,m=download(date.fromisoformat(day),a.directory)
-        groups.append(build_examples(read_archive(path,"M15",a.limit),include_sequence=True))
+        audit={}
+        groups.append(build_examples(read_archive(path,"M15",a.limit,clock_audit=audit),include_sequence=True))
         manifests.append({k:m[k] for k in ("partition_date_utc","sha256","bytes","parquet_rows","license","source_url")})
+        manifests[-1]["clock_quality"]=audit
     report=run(groups)
     report["archives"]=manifests
     print(json.dumps(report,indent=2,allow_nan=False))

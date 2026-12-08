@@ -59,7 +59,7 @@ ARCHIVE_COLUMNS = ("row_id", "event", "source", "vehicle_id", "route_id", "trip_
                    "vehicle_ts", "observed_at", "lat", "lon")
 
 
-def read_archive(path, route, limit=10000):
+def read_archive(path, route, limit=10000, *, clock_audit=None):
     """Yield up to limit valid position rows from a local file; fail on invalid matching rows."""
     import pyarrow.parquet as pq
     if not route or limit < 1:
@@ -69,17 +69,34 @@ def read_archive(path, route, limit=10000):
     if missing:
         raise ValueError("archive schema missing: " + ", ".join(sorted(missing)))
     emitted = 0
+    rejected = 0
+    if clock_audit is not None:
+        clock_audit.update(accepted=0, clock_rejected=0)
     for batch in parquet.iter_batches(batch_size=4096, columns=list(ARCHIVE_COLUMNS)):
         for row in batch.to_pylist():
             if row["route_id"] != route:
                 continue
+            # Opt-in quarantine for known clock inversion only; other defects fail closed.
+            if clock_audit is not None and row['event'] in {'baseline','added','changed'}:
+                if utc_archive_time(row['vehicle_ts']) > utc_archive_time(row['observed_at']):
+                    rejected += 1
+                    clock_audit['clock_rejected'] = rejected
+                    if rejected > 100:
+                        raise ValueError('clock rejection count exceeded 100')
+                    continue
             item = archive_observation(row)
             if item is None:
                 continue
-            yield item
             emitted += 1
+            if clock_audit is not None:
+                clock_audit['accepted'] = emitted
+            yield item
             if emitted >= limit:
+                if clock_audit is not None and rejected / (emitted + rejected) > .01:
+                    raise ValueError('clock rejection rate exceeds 1%')
                 return
+    if clock_audit is not None and rejected and rejected / (emitted + rejected) > .01:
+        raise ValueError('clock rejection rate exceeds 1%')
 
 
 def decode_gtfs(payload: bytes, received_at: datetime, route=None):

@@ -1,0 +1,33 @@
+name: Historical public GPS smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-02-ingestion
+    paths:
+      - src/transitflow/history.py
+      - .github/workflows/historical-smoke.yml
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-ingestion.txt
+      - name: Download and audit real historical partition
+        env:
+          PYTHONPATH: src
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m transitflow.history --date 2026-10-06 --route M15 --limit 10000 | tee sample-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-sample-audit
+          path: sample-report.json
+          retention-days: 7

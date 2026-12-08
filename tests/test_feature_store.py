@@ -14,7 +14,10 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(status,"WARMUP")
         b,status=transition(a,item(30,40.501))
         self.assertEqual(status,"UPDATED")
-        self.assertEqual(transition(b,item(30,40.501,delay=10)),(b,"DUPLICATE"))
+        c,status=transition(b,item(30,40.501,delay=10))
+        self.assertEqual(status,"DUPLICATE")
+        self.assertEqual(c["current"],b["current"])
+        self.assertEqual(c["last_available_at"],item(30,40.501,delay=10).available_at.isoformat())
     def test_conflict_resets_pair(self):
         a,_=transition(None,item(0))
         b,_=transition(a,item(30))
@@ -41,3 +44,9 @@ class StoreTests(unittest.TestCase):
         a,_=transition(None,item(0))
         with self.assertRaises(ValueError):
             transition(a,item(30,trip="other"))
+
+    def test_late_conflict_does_not_rewind_cutoff(self):
+        a,_=transition(None,item(30))
+        b,_=transition(a,item(0,delay=100))
+        with self.assertRaises(ValueError):
+            transition(b,item(60))

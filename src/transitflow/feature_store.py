@@ -21,20 +21,21 @@ def unpack(record):
 def transition(state,item):
     """Return new state and status; invalidate on late/conflicting observation."""
     record=item.record("REPLAY")
+    cutoff=item.available_at.isoformat()
     group_key(item.event)
     if state is None:
-        return {"previous":None,"current":record,"invalid":False},"WARMUP"
+        return {"previous":None,"current":record,"invalid":False,"last_available_at":cutoff},"WARMUP"
     old=unpack(state["current"])
     if group_key(old.event)!=group_key(item.event):
         raise ValueError("mismatched group")
-    if item.available_at<old.available_at:
+    if item.available_at<timestamp(state["last_available_at"]):
         raise ValueError("availability order violated")
     if item.event.event_id==old.event.event_id:
-        return state,"DUPLICATE"
+        return {**state,"last_available_at":cutoff},"DUPLICATE"
     if item.event.observed_at<=old.event.observed_at:
-        return {"previous":None,"current":state["current"],"invalid":True},"CONFLICT_OR_LATE"
+        return {"previous":None,"current":state["current"],"invalid":True,"last_available_at":cutoff},"CONFLICT_OR_LATE"
     return {"previous":None if state["invalid"] else state["current"],
-            "current":record,"invalid":False},"WARMUP" if state["invalid"] else "UPDATED"
+            "current":record,"invalid":False,"last_available_at":cutoff},"WARMUP" if state["invalid"] else "UPDATED"
 
 class ReplayFeatureStore:
     def __init__(self,client,run_id,ttl_seconds=900):
@@ -58,9 +59,6 @@ class ReplayFeatureStore:
                     raw=pipe.get(key)
                     state=json.loads(raw) if raw else None
                     updated,status=transition(state,item)
-                    if status=="DUPLICATE":
-                        pipe.unwatch()
-                        return status
                     pipe.multi()
                     pipe.set(key,json.dumps(updated,allow_nan=False),ex=self.ttl)
                     pipe.execute()
@@ -73,6 +71,8 @@ class ReplayFeatureStore:
         if raw is None:
             return {"status":"UNAVAILABLE","mode":"REPLAY"}
         state=json.loads(raw)
+        if asof.utcoffset() is None or timestamp(state["last_available_at"])>asof:
+            return {"status":"STALE_OR_UNAVAILABLE","mode":"REPLAY"}
         if state["invalid"] or not state["previous"]:
             return {"status":"WARMUP_OR_CONFLICT","mode":"REPLAY"}
         try:

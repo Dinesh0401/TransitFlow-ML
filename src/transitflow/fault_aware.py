@@ -84,16 +84,28 @@ def main():
     p.add_argument("--directory",default="data/fault-aware")
     p.add_argument("--limit",type=int,default=10000)
     p.add_argument("--model-output",required=True)
+    p.add_argument("--research-plan",help="explicit fresh-day retraining plan JSON")
     a=p.parse_args()
     if not 0<a.limit<=100000:
         p.error("invalid limit")
     raw=[]; manifests=[]
-    for day in DAYS:
+    days=DAYS
+    if a.research_plan:
+        from .retrain import plan
+        proposal=json.loads(Path(a.research_plan).read_text(encoding='utf-8'))
+        roles=proposal['roles']
+        checked=plan([roles[k] for k in ('train','validation','calibration','test')],reason=proposal['reason'])
+        if proposal!=checked:
+            raise ValueError('invalid research plan')
+        days=tuple(checked['roles'].values())
+    for day in days:
         path,m=download(date.fromisoformat(day),a.directory)
         raw.append(list(read_archive(path,"M15",a.limit)))
         manifests.append({k:m[k] for k in ("partition_date_utc","sha256","bytes","parquet_rows","license","source_url")})
     report=experiment(raw,a.model_output)
     report["archives"]=manifests
+    if a.research_plan:
+        report["research_plan"]=checked
     print(json.dumps(report,indent=2,allow_nan=False))
 
 if __name__=="__main__":

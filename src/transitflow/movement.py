@@ -10,6 +10,7 @@ from datetime import timedelta
 from zoneinfo import ZoneInfo
 from .trajectory import distance_m
 from .features import movement_features
+from .ingestion import Observation
 
 NY = ZoneInfo("America/New_York")
 
@@ -21,7 +22,12 @@ class Example:
     features: tuple
     persistence: float
 
-def build_examples(observations, max_rows=100000):
+def build_examples(observations, max_rows=100000, *, delay_seconds=0, drop_percent=0):
+    """Stress only the feature stream; retain unmodified archival target lookup."""
+    if type(delay_seconds) is not int or not 0 <= delay_seconds <= 300:
+        raise ValueError("invalid simulated delay")
+    if type(drop_percent) is not int or not 0 <= drop_percent < 100:
+        raise ValueError("invalid simulated drop percentage")
     if not 0 < max_rows <= 100000:
         raise ValueError("invalid row budget")
     groups = defaultdict(list)
@@ -45,7 +51,11 @@ def build_examples(observations, max_rows=100000):
         last_prediction = None
         by_availability = defaultdict(list)
         for o in group:
-            by_availability[o.available_at].append(o)
+            # Deterministic event-ID dropout preserves the treatment of duplicates.
+            if int(o.event.event_id[:8],16)%100 < drop_percent:
+                continue
+            delayed = Observation(o.event, o.available_at+timedelta(seconds=delay_seconds), o.provider_record_id)
+            by_availability[delayed.available_at].append(delayed)
         for asof, batch in sorted(by_availability.items()):
             for o in batch:
                 ts = o.event.observed_at

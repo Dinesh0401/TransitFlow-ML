@@ -18,7 +18,7 @@ def cohorts(raw):
     return {name:build_examples(raw,delay_seconds=delay,drop_percent=drop)
             for name,(delay,drop) in SCENARIOS.items()}
 
-def experiment(raw_days,model_output):
+def experiment(raw_days,model_output,*,adaptive=False):
     import numpy as np
     from lightgbm import LGBMRegressor
     splits=[cohorts(raw) for raw in raw_days]
@@ -44,17 +44,25 @@ def experiment(raw_days,model_output):
         return [max(0,float(x)) for x in m.predict(X(rows))]
     # Fixed worst-scenario calibration radius, not selected on test.
     radii={}
+    calibration_scores={}
     for name,rows in calibration.items():
         lo,hi=predict(low,rows),predict(high,rows)
         scores=[max(0,min(a,b)-y,y-max(a,b)) for y,a,b in zip(Y(rows),lo,hi)]
         radii[name]=conformal_radius(scores,alpha=.1)
+        calibration_scores[name]=list(zip([r.features for r in rows],scores))
     radius=max(radii.values())
+    if adaptive:
+        from .adaptive_calibration import fit_radii,bounds
+        age_radii,fallback=fit_radii(calibration_scores)
     def score(rows):
         if not rows:
             return {"eligible_examples":0,"status":"NO_ELIGIBLE_PREDICTIONS"}
+        lp,hp=predict(low,rows),predict(high,rows)
+        fixed=interval_metrics(Y(rows),intervals(lp,hp,radius))
+        chosen=interval_metrics(Y(rows),[bounds(r.features,a,b,age_radii,fallback) for r,a,b in zip(rows,lp,hp)]) if adaptive else fixed
         return {"eligible_examples":len(rows),"status":"EVALUATED","point":evaluate(Y(rows),predict(point,rows)),
                 "median":evaluate(Y(rows),[median(Y(clean[0]))]*len(rows)),
-                "quantile_conformal":interval_metrics(Y(rows),intervals(predict(low,rows),predict(high,rows),radius))}
+                "fixed_radius_comparison":fixed,"quantile_conformal":chosen}
     results={}
     for name,rows in splits[3].items():
         results[name]=score(rows)
@@ -74,6 +82,7 @@ def experiment(raw_days,model_output):
     return {"mode":"REPLAY","task":"retrospective GPS displacement, NOT stop ETA",
             "candidate_artifact":manifest,"native_roundtrip_verified":True,"training_augmented_examples":len(train),"clean_split_sizes":list(map(len,clean)),
             "calibration_radii_m":radii,"worst_calibration_radius_m":radius,
+            "adaptive_calibration": {"age_radii":age_radii,"fallback":fallback,"alpha":.08} if adaptive else None,
             "validation":{name:score(splits[1][name]) for name in MODERATE},
             "scenarios":results,"limitations":["single route; first-N archive sampling",
              "fault cohorts differ; not paired causal effects","no temporal coverage guarantee",
@@ -85,9 +94,12 @@ def main():
     p.add_argument("--limit",type=int,default=10000)
     p.add_argument("--model-output",required=True)
     p.add_argument("--research-plan",help="explicit fresh-day retraining plan JSON")
+    p.add_argument("--adaptive",action="store_true")
     a=p.parse_args()
     if not 0<a.limit<=100000:
         p.error("invalid limit")
+    if a.adaptive and not a.research_plan:
+        p.error("adaptive experiment requires a fresh research plan")
     raw=[]; manifests=[]
     days=DAYS
     if a.research_plan:
@@ -100,9 +112,12 @@ def main():
         days=tuple(checked['roles'].values())
     for day in days:
         path,m=download(date.fromisoformat(day),a.directory)
-        raw.append(list(read_archive(path,"M15",a.limit)))
+        clock={}
+        raw.append(list(read_archive(path,"M15",a.limit,clock_audit=clock if a.adaptive else None)))
         manifests.append({k:m[k] for k in ("partition_date_utc","sha256","bytes","parquet_rows","license","source_url")})
-    report=experiment(raw,a.model_output)
+        if a.adaptive:
+            manifests[-1]["clock_quality"]=clock
+    report=experiment(raw,a.model_output,adaptive=a.adaptive)
     report["archives"]=manifests
     if a.research_plan:
         report["research_plan"]=checked

@@ -3,14 +3,16 @@ import argparse
 from datetime import date
 import json
 from statistics import median
-from .history import download
+from .history import download,catalog
+from .research_dates import select_days
 from .ingestion import read_archive
 from .movement import build_examples
 from .multiday import purge_days,evaluate
 from .spatial_graph import build_graph,node_id,CELL_DEGREES
 from .uncertainty import calibrate,assess
 
-DAYS=("2026-10-23","2026-10-24","2026-10-25","2026-10-26")
+START=date(2026,10,27)
+END=date(2026,11,15)
 
 def run(groups):
     import numpy as np
@@ -118,13 +120,16 @@ def main():
     if not 0<a.limit<=100000:
         p.error("invalid limit")
     groups=[];manifests=[]
-    for day in DAYS:
+    days=select_days(catalog(),START,END)
+    print('Catalog-selected reserved dates: '+','.join(days),file=__import__('sys').stderr)
+    for day in days:
         path,m=download(date.fromisoformat(day),a.directory)
         clock={}
         groups.append(build_examples(read_archive(path,"M15",a.limit,clock_audit=clock),include_sequence=True))
         manifests.append({**{k:m[k] for k in ("partition_date_utc","sha256","bytes","parquet_rows","license","source_url")},"clock_quality":clock})
     report=run(groups)
     report["archives"]=manifests
+    report["date_selection"]="earliest four catalog-listed partitions in fixed Oct 27–Nov 15 reservation"
     print(json.dumps(report,indent=2,allow_nan=False))
 
 if __name__=="__main__":

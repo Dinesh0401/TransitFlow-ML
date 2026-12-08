@@ -1,8 +1,8 @@
 # Manual research retraining
-The delayed-label monitor requests review, not automatic deployment. A human can explicitly prepare a new four-partition research plan with dates after October 26, including reserved TCN/GNN benchmark dates.
+The delayed-label monitor requests review, not automatic deployment. A human can explicitly prepare a new four-partition research plan with dates after November 15, including the GNN recovery reservation.
 From a clean checkout with PYTHONPATH=src and ingestion/tracking dependencies installed:
 ```sh
-python -m transitflow.retrain --days 2026-10-27 2026-10-28 2026-10-29 2026-10-30 --reason "review undercoverage" --output plan.json
+python -m transitflow.retrain --days 2026-11-16 2026-11-17 2026-11-18 2026-11-19 --reason "review undercoverage" --output plan.json
 python -m transitflow.fault_aware --research-plan plan.json --directory data/new-research --model-output data/new-candidate.txt > research-report.json
 python -m transitflow.audit_candidate research-report.json --output data/new-decision.json
 ```

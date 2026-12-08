@@ -87,3 +87,39 @@ class Registry:
     def history(self):
         with self.transaction() as db:
             return db.execute("SELECT seq,action,old_id,new_id,reason FROM audit ORDER BY seq").fetchall()
+
+def main(argv=None):
+    import argparse
+    from pathlib import Path
+    from .research_inference import read_bounded
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--db",required=True)
+    sub=p.add_subparsers(dest="command",required=True)
+    add=sub.add_parser("register")
+    add.add_argument("--model",required=True)
+    add.add_argument("--report",required=True)
+    sub.add_parser("current")
+    sub.add_parser("history")
+    for command in ("select","rollback"):
+        c=sub.add_parser(command)
+        c.add_argument("--candidate",required=True)
+        c.add_argument("--expected",required=True,help="current candidate id or NONE")
+        c.add_argument("--reason",required=True)
+    a=p.parse_args(argv)
+    Path(a.db).parent.mkdir(parents=True,exist_ok=True)
+    registry=Registry(a.db)
+    if a.command=="register":
+        model=read_bounded(a.model,MAX_MODEL_BYTES)
+        report=read_bounded(a.report,4*1024*1024)
+        ident=registry.register(model,report)
+        result={"registered":ident,"production_promotion":False,"live_serving":False}
+    elif a.command=="current":
+        result=registry.current()
+    elif a.command=="history":
+        result={"audit":registry.history(),"production_promotion":False}
+    else:
+        result=registry.change(a.candidate,expected=None if a.expected=="NONE" else a.expected,
+                               reason=a.reason,rollback=a.command=="rollback")
+    print(json.dumps(result,indent=2))
+if __name__=="__main__":
+    main()

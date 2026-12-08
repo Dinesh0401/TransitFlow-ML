@@ -20,7 +20,10 @@ curl --fail --silent http://127.0.0.1:8000/v1/collector-status | python -c 'impo
 # Docker requires a container to have run for ten seconds before restart policy applies.
 sleep 11
 before=$(docker inspect --format '{{.RestartCount}}' "$cid")
-docker compose exec -T web python -c 'import os,signal; os.kill(1,signal.SIGKILL)' || true
+host_pid=$(docker inspect --format '{{.State.Pid}}' "$cid")
+test "$host_pid" -gt 1
+# Host-side signal simulates a crash, not an explicit Docker stop.
+sudo kill -KILL "$host_pid"
 for i in $(seq 1 60); do
   after=$(docker inspect --format '{{.RestartCount}}' "$cid")
   if [ "$after" -gt "$before" ]; then break; fi

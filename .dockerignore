@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!requirements-ingestion.txt
+!requirements-serving.txt
+!requirements-redis.txt
+!src/
+!src/**
+**/__pycache__/
+**/*.pyc

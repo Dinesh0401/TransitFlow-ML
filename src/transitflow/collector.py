@@ -104,11 +104,18 @@ def main():
     stop=Event()
     for sig in (signal.SIGINT,signal.SIGTERM):
         signal.signal(sig,lambda *_:stop.set())
-    client=redis.Redis(host="127.0.0.1",port=6379,socket_timeout=3,socket_connect_timeout=3)
+    host=os.environ.get("TRANSITFLOW_REDIS_HOST","127.0.0.1")
+    if host not in {"127.0.0.1","localhost","redis"}:
+        p.error("Redis host must be loopback or the isolated compose service")
+    client=redis.Redis(host=host,port=6379,socket_timeout=3,socket_connect_timeout=3)
     try:
         report=run(client,a.output,route=a.route,cycles=None if a.continuous else a.cycles,
                    interval=a.interval,stop=stop)
         print(json.dumps({k:report[k] for k in ("state","attempts","successes","failures","last_outcome")}))
+        # A continuous collector deliberately stops on invalid credentials or shutdown.
+        # Do not turn a terminal auth failure into a container restart loop.
+        if a.continuous and (report["state"]=="AUTH_FAILED" or stop.is_set()):
+            return 0
         return 0 if report["successes"] and report["last_outcome"]=="SUCCESS" else 1
     finally:
         client.close()

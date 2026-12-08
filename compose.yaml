@@ -1,0 +1,59 @@
+name: transitflow-local
+services:
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server","--save","","--appendonly","no","--maxmemory","128mb","--maxmemory-policy","noeviction"]
+    restart: "on-failure:3"
+    networks: [cache]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  web:
+    build: .
+    image: transitflow-local:dev
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      TRANSITFLOW_COLLECTOR_REPORT: /app/data/collector-status.json
+    volumes:
+      - status:/app/data:ro
+    networks: [web]
+    restart: "on-failure:3"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD","python","-c","from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health',timeout=3).status==200"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+  collector:
+    profiles: [live]
+    image: transitflow-local:dev
+    build: .
+    command: ["python","-m","transitflow.collector","--continuous","--output","/app/data/collector-status.json"]
+    environment:
+      MTA_BUS_API_KEY: ${MTA_BUS_API_KEY:-}
+      TRANSITFLOW_REDIS_HOST: redis
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - status:/app/data
+    networks: [cache, egress]
+    restart: "on-failure:3"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 40s
+networks:
+  cache:
+    internal: true
+  egress: {}
+  web: {}
+volumes:
+  status: {}

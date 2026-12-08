@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 import tempfile
-from urllib.request import Request, urlopen
+from urllib.request import Request, build_opener, HTTPRedirectHandler
 from .ingestion import ARCHIVE_COLUMNS, read_archive
 
 CATALOG = "https://data.transitlab.nyc/v1/catalog.json"
@@ -56,8 +56,25 @@ def supported_license(value):
     return "mta" in normalized and any(term in normalized for term in ("terms", "source", "feed"))
 
 
+class NoArchiveRedirect(HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        return None
+
+def permitted_archive_url(url):
+    if url == CATALOG:
+        return True
+    if not isinstance(url,str) or not url.startswith(ROOT+"/"):
+        return False
+    try:
+        day=date.fromisoformat(url.rsplit("/",1)[1].removesuffix(".parquet"))
+    except (ValueError,IndexError):
+        return False
+    return url == partition_url(day)
+
 def open_public(url):
-    response = urlopen(Request(url, headers={"User-Agent": "TransitFlowML/0.1"}), timeout=60)
+    if not permitted_archive_url(url):
+        raise ValueError("unapproved archive URL")
+    response = build_opener(NoArchiveRedirect()).open(Request(url, headers={"User-Agent": "TransitFlowML/0.1"}), timeout=60)
     if response.geturl() != url:
         response.close()
         raise ValueError("unexpected redirect")

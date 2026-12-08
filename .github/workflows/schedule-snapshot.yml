@@ -6,6 +6,8 @@ on:
       - engineering/phase-07-redis
     paths:
       - src/transitflow/schedule_snapshot.py
+      - src/transitflow/gtfs_static.py
+      - src/transitflow/ingestion.py
       - .github/workflows/schedule-snapshot.yml
 permissions:
   contents: read

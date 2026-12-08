@@ -1,0 +1,80 @@
+"""Local Spark microbatch pipeline with explicit Bronze and Silver checkpoints."""
+import argparse
+from pathlib import Path
+
+def session():
+    from pyspark.sql import SparkSession
+    return (SparkSession.builder.appName("TransitFlow").config("spark.sql.session.timeZone", "UTC")
+            .config("spark.sql.shuffle.partitions", "2").getOrCreate())
+
+def bronze(spark, root, *, brokers=None, topic=None, input_dir=None):
+    from pyspark.sql import functions as F
+    if (brokers is None) == (input_dir is None):
+        raise ValueError("select exactly one Kafka or file source")
+    if brokers:
+        if not topic:
+            raise ValueError("Kafka topic required")
+        stream = (spark.readStream.format("kafka").option("kafka.bootstrap.servers", brokers)
+                  .option("subscribe", topic).option("startingOffsets", "earliest")
+                  .option("failOnDataLoss", "true").load()
+                  .select(F.col("value").cast("string").alias("raw"), "topic", "partition", "offset"))
+    else:
+        stream = (spark.readStream.format("text").load(str(input_dir))
+                  .select(F.col("value").alias("raw"), F.lit(None).cast("string").alias("topic"),
+                          F.lit(None).cast("int").alias("partition"), F.lit(None).cast("long").alias("offset")))
+    root = Path(root)
+    query = (stream.writeStream.format("parquet").outputMode("append")
+             .option("checkpointLocation", str(root / "checkpoints/bronze"))
+             .trigger(availableNow=True).start(str(root / "bronze")))
+    query.awaitTermination()
+
+def silver(spark, root, watermark="10 minutes"):
+    from pyspark.sql import functions as F, types as T
+    root = Path(root)
+    schema = T.StructType([T.StructField("raw", T.StringType()), T.StructField("topic", T.StringType()),
+                           T.StructField("partition", T.IntegerType()), T.StructField("offset", T.LongType())])
+    event_schema = "schema_version INT, source STRING, vehicle_id STRING, route_id STRING, trip_id STRING, observed_at STRING, available_at STRING, latitude DOUBLE, longitude DOUBLE, event_id STRING, mode STRING"
+    raw = spark.readStream.schema(schema).parquet(str(root / "bronze"))
+    parsed = (raw.select("raw", "topic", "partition", "offset", F.from_json("raw", event_schema).alias("e"))
+              .select("raw", "topic", "partition", "offset", "e.*")
+              .withColumn("event_time", F.to_timestamp("observed_at"))
+              .withColumn("availability_time", F.to_timestamp("available_at")))
+    valid = ((F.col("schema_version") == 1) & F.col("source").rlike(r"\S") &
+             F.col("vehicle_id").rlike(r"\S") & F.col("route_id").rlike(r"\S") &
+             F.col("event_id").rlike("^[0-9a-f]{64}$") & F.col("latitude").between(-90,90) &
+             F.col("longitude").between(-180,180) & F.col("event_time").isNotNull() &
+             F.col("availability_time").isNotNull() &
+             F.col("observed_at").rlike(r"(Z|[+-]\d{2}:\d{2})$") &
+             F.col("available_at").rlike(r"(Z|[+-]\d{2}:\d{2})$") &
+             (F.col("availability_time") >= F.col("event_time")) & F.col("mode").isin("REPLAY","SYNTHETIC","LIVE"))
+    valid = F.coalesce(valid, F.lit(False))
+    # Bronze retains all raw messages; quarantine invalid messages independently.
+    bad = (parsed.where(~valid).select("raw","topic","partition","offset")
+           .withColumn("reason", F.lit("invalid_event_contract")))
+    q = (bad.writeStream.format("parquet").outputMode("append")
+         .option("checkpointLocation", str(root / "checkpoints/quarantine"))
+         .trigger(availableNow=True).start(str(root / "quarantine")))
+    q.awaitTermination()
+    clean = (parsed.where(valid).drop("raw").withWatermark("event_time", watermark)
+             .dropDuplicatesWithinWatermark(["event_id"]))
+    q = (clean.writeStream.format("parquet").outputMode("append")
+         .option("checkpointLocation", str(root / "checkpoints/silver"))
+         .trigger(availableNow=True).start(str(root / "silver")))
+    q.awaitTermination()
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--root",required=True)
+    p.add_argument("--input-dir")
+    p.add_argument("--brokers")
+    p.add_argument("--topic",default="transitflow.observations")
+    args = p.parse_args(argv)
+    spark = session()
+    try:
+        bronze(spark,args.root,brokers=args.brokers,topic=args.topic,input_dir=args.input_dir)
+        silver(spark,args.root)
+    finally:
+        spark.stop()
+
+if __name__ == "__main__":
+    main()

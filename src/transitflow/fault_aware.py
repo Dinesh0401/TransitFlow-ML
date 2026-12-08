@@ -18,7 +18,9 @@ def cohorts(raw):
     return {name:build_examples(raw,delay_seconds=delay,drop_percent=drop)
             for name,(delay,drop) in SCENARIOS.items()}
 
-def experiment(raw_days,model_output,*,adaptive=False):
+def experiment(raw_days,model_output,*,adaptive=False,width_efficient=False):
+    if adaptive and width_efficient:
+        raise ValueError('choose one calibration strategy')
     import numpy as np
     from lightgbm import LGBMRegressor
     splits=[cohorts(raw) for raw in raw_days]
@@ -45,21 +47,28 @@ def experiment(raw_days,model_output,*,adaptive=False):
     # Fixed worst-scenario calibration radius, not selected on test.
     radii={}
     calibration_scores={}
+    signed_rows={}
     for name,rows in calibration.items():
         lo,hi=predict(low,rows),predict(high,rows)
         scores=[max(0,min(a,b)-y,y-max(a,b)) for y,a,b in zip(Y(rows),lo,hi)]
         radii[name]=conformal_radius(scores,alpha=.1)
         calibration_scores[name]=list(zip([r.features for r in rows],scores))
+        signed_rows[name]=list(zip([r.features for r in rows],Y(rows),lo,hi))
     radius=max(radii.values())
     if adaptive:
         from .adaptive_calibration import fit_radii,bounds
         age_radii,fallback=fit_radii(calibration_scores)
+    if width_efficient:
+        from .width_calibration import fit as fit_width,bounds as width_bounds
+        width_radii,width_fallback=fit_width(signed_rows)
     def score(rows):
         if not rows:
             return {"eligible_examples":0,"status":"NO_ELIGIBLE_PREDICTIONS"}
         lp,hp=predict(low,rows),predict(high,rows)
         fixed=interval_metrics(Y(rows),intervals(lp,hp,radius))
         chosen=interval_metrics(Y(rows),[bounds(r.features,a,b,age_radii,fallback) for r,a,b in zip(rows,lp,hp)]) if adaptive else fixed
+        if width_efficient:
+            chosen=interval_metrics(Y(rows),[width_bounds(r.features,a,b,width_radii,width_fallback) for r,a,b in zip(rows,lp,hp)])
         return {"eligible_examples":len(rows),"status":"EVALUATED","point":evaluate(Y(rows),predict(point,rows)),
                 "median":evaluate(Y(rows),[median(Y(clean[0]))]*len(rows)),
                 "fixed_radius_comparison":fixed,"quantile_conformal":chosen}
@@ -83,6 +92,7 @@ def experiment(raw_days,model_output,*,adaptive=False):
             "candidate_artifact":manifest,"native_roundtrip_verified":True,"training_augmented_examples":len(train),"clean_split_sizes":list(map(len,clean)),
             "calibration_radii_m":radii,"worst_calibration_radius_m":radius,
             "adaptive_calibration": {"age_radii":age_radii,"fallback":fallback,"alpha":.08} if adaptive else None,
+            "width_calibration":{"age_radii":width_radii,"fallback":width_fallback,"alpha":.1} if width_efficient else None,
             "validation":{name:score(splits[1][name]) for name in MODERATE},
             "scenarios":results,"limitations":["single route; first-N archive sampling",
              "fault cohorts differ; not paired causal effects","no temporal coverage guarantee",

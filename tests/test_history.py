@@ -19,3 +19,17 @@ class HistoricalTests(unittest.TestCase):
         info = {"tables": [{"name": "bus_vehicle_positions", "license": "unknown", "files": [partition_url(DAY)]}]}
         with self.assertRaises(ValueError):
             select_partition(info, DAY)
+
+    def test_documented_license_variants(self):
+        for label in ("CC-BY-4.0", "CC BY 4.0 (TransitLab processing); MTA feed terms apply",
+                      "https://creativecommons.org/licenses/by/4.0/"):
+            with self.subTest(label=label):
+                info = {"tables": [{"name": "bus_vehicle_positions", "license": label, "files": [partition_url(DAY)]}]}
+                self.assertEqual(select_partition(info, DAY)[1], label)
+
+    def test_restrictive_or_unknown_labels_rejected(self):
+        for label in ("CC BY-NC 4.0", "CC BY 4.0; MTA source; non-commercial", "MTA terms", None):
+            with self.subTest(label=label):
+                info = {"tables": [{"name": "bus_vehicle_positions", "license": label, "files": [partition_url(DAY)]}]}
+                with self.assertRaisesRegex(ValueError, "review required"):
+                    select_partition(info, DAY)

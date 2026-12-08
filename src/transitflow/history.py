@@ -3,6 +3,7 @@ import argparse
 from datetime import date, datetime, timezone
 import hashlib
 import json
+import re
 from pathlib import Path
 import tempfile
 from urllib.request import Request, urlopen
@@ -25,9 +26,34 @@ def select_partition(catalog, day):
     table = next((t for t in catalog["tables"] if t["name"] == "bus_vehicle_positions"), None)
     if table is None or url not in table["files"]:
         raise ValueError("requested day not listed in catalog")
-    if table["license"] != "CC BY 4.0":
-        raise ValueError("unexpected archive license; review required")
-    return url, table["license"]
+    raw_license = table.get("license")
+    if not supported_license(raw_license):
+        raise ValueError(f"unexpected archive license {str(raw_license)[:240]!r}; review required")
+    return url, raw_license
+
+
+def supported_license(value):
+    """Accept explicit CC BY 4.0 labels, preserving source-feed terms."""
+    if not isinstance(value, str):
+        return False
+    normalized = " ".join(value.casefold().split())
+    if normalized.rstrip("/") in {
+        "https://creativecommons.org/licenses/by/4.0",
+        "http://creativecommons.org/licenses/by/4.0",
+        "creative commons attribution 4.0",
+        "creative commons attribution 4.0 international",
+    }:
+        return True
+    if re.fullmatch(r"cc[ -]by[ -]4\.0", normalized):
+        return True
+    # Provider docs explicitly distinguish TransitLab processing from MTA source terms.
+    # Require an explicit attribution-only license and a source qualifier; reject
+    # other CC variants or restrictions not covered by that documentation.
+    if not re.search(r"\bcc[ -]by[ -]4\.0\b", normalized):
+        return False
+    if re.search(r"\bcc[ -]by[ -](?:nc|nd|sa)\b|noncommercial|non-commercial|no derivatives|all rights reserved|not cc", normalized):
+        return False
+    return "mta" in normalized and any(term in normalized for term in ("terms", "source", "feed"))
 
 
 def open_public(url):
@@ -85,7 +111,7 @@ def download(day, directory, max_bytes=MAX_FILE):
             if missing or parquet.metadata.num_rows == 0:
                 raise ValueError("invalid or empty archive partition")
             rows = parquet.metadata.num_rows
-        record = {"source_url": url, "license": license_name, "attribution": "TransitLab NYC; MTA public data",
+        record = {"source_url": url, "license": license_name, "upstream_terms": "MTA source feed terms apply; review before redistribution", "attribution": "TransitLab NYC; MTA public data",
                   "catalog_updated": info.get("updated"), "retrieved_at": datetime.now(timezone.utc).isoformat(),
                   "partition_date_utc": day.isoformat(), "bytes": size, "sha256": digest.hexdigest(),
                   "etag": etag, "parquet_rows": rows}

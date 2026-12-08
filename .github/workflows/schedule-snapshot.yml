@@ -1,0 +1,55 @@
+name: Current GTFS schedule acquisition and live alignment
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-07-redis
+    paths:
+      - src/transitflow/schedule_snapshot.py
+      - .github/workflows/schedule-snapshot.yml
+permissions:
+  contents: read
+jobs:
+  schedule:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-ingestion.txt
+      - name: Download and fingerprint current Manhattan schedule
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m transitflow.schedule_snapshot --output data/current-manhattan.zip | tee schedule-report.json
+      - name: Audit current schedule against authenticated live observations
+        env:
+          MTA_BUS_API_KEY: ${{ secrets.MTA_BUS_API_KEY }}
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from transitflow.mta import fetch_positions
+          from transitflow.gtfs_static import audit
+          meta=json.loads(Path("schedule-report.json").read_text())
+          items=fetch_positions("M15")
+          result=audit("data/current-manhattan.zip",meta["sha1"],"M15",items)
+          result["mode"]="CURRENT_SCHEDULE_ALIGNMENT_ONLY"
+          result["historical_labels_approved"]=False
+          Path("schedule-alignment.json").write_text(json.dumps(result,indent=2))
+          print(json.dumps(result,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aggregate-schedule-evidence
+          path: |
+            schedule-report.json
+            schedule-alignment.json
+          retention-days: 7

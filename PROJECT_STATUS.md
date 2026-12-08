@@ -4,9 +4,9 @@ Updated 2026-12-08.
 | Phase | Status | Evidence / blocker |
 |---|---|---|
 | 00 Research and feasibility | IN_PROGRESS | Historical archive and live snapshot verified; historical GTFS and upstream terms review pending |
-| 01 Engineering foundation | CI_PASSED_REVIEW_PENDING | 95 unit tests passed run 48099199572 |
-| 02 Historical/live ingestion | SNAPSHOT_VALIDATED | Authenticated MTA run 48099199578 passed: 2401 vehicles, 286 route IDs, 2399 fresh, 19 fresh M15; continuous polling and failure recovery pending |
-| 03 Streaming/lakehouse | CI_PASSED_REVIEW_PENDING | Historical Kafka/Spark/Delta integration passed; live ingestion integration and durable deployment pending |
+| 01 Engineering foundation | CI_PASSED_REVIEW_PENDING | 95 unit tests passed run 48099199572; four live producer tests added; latest CI pending |
+| 02 Historical/live ingestion | SNAPSHOT_VALIDATED | Authenticated MTA run 48099199578 passed: 2401 vehicles, 286 route IDs, 2399 fresh, 19 fresh M15; bounded two-snapshot acquisition/Kafka workflow added; run 48099687029 pending; continuous polling and failure recovery pending |
+| 03 Streaming/lakehouse | CI_PASSED_REVIEW_PENDING | Historical Kafka/Spark/Delta integration passed; live-origin Kafka/Delta bounded integration run 48099687029 pending; durable deployment pending |
 | 04 Geospatial labels | BLOCKED_PARTIAL | Historical schedule ZIP and stop-label audit pending |
 | 05 Baseline ML | PILOT_VALIDATED | Multi-day movement prediction verified; not stop ETA |
 | 06 Advanced ML | IN_PROGRESS | TCN and sequence LightGBM verified; GNN run 48097253431 failed on unavailable archive date before training; fresh valid partitions and rerun pending; fault-aware coverage gate blocked |
@@ -16,4 +16,4 @@ Updated 2026-12-08.
 | 10 Verification | IN_PROGRESS | Local request controls and browser checks passed; independent security/research review pending |
 | 11 Portfolio release | NOT_STARTED | Verified release deliverables and PR review required |
 
-Nine stacked draft PRs remain unmerged. No independent subagent execution. Authenticated live snapshot verified, not an always-on feed, deployed trained prediction or stop ETA. See docs/LIVE_VALIDATION.md.
+Nine stacked draft PRs remain unmerged. No independent subagent execution. Authenticated live snapshot verified, not an always-on feed, deployed trained prediction or stop ETA. See docs/LIVE_VALIDATION.md and docs/LIVE_PIPELINE.md.

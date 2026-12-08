@@ -1,0 +1,3 @@
+# Verified MLflow integration
+GitHub Actions https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48087919156 succeeded at 428c99e. Registered research model transitflow-movement-research-candidate, version 1, run ID ff0c0114485b414498d6c82f43892886. Gate decision BLOCKED: clean_coverage and drop_20pct_coverage. Production promotion false; live serving false. SQLite registry and model artifacts lived on ephemeral CI runner, not a deployed service. Further artifact-contract check and repeat registration workflow pending.
+Browser workflow 48088552629 failed at Playwright browser installation (unsupported Ubuntu 26.04); pinned Ubuntu 24.04 for revalidation. No browser pass claimed yet.

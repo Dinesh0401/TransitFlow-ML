@@ -4,7 +4,7 @@ from datetime import date,timedelta
 import json
 from pathlib import Path
 
-LAST_CONSUMED=date(2026,10,18)
+LAST_CONSUMED=date(2026,10,22)  # Includes reserved TCN holdout dates.
 
 def plan(days, *, reason, today=None):
     if not isinstance(reason,str) or not reason.strip() or len(reason)>500:

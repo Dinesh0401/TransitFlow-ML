@@ -4,7 +4,7 @@ from datetime import date,timedelta
 import json
 from pathlib import Path
 
-LAST_CONSUMED=date(2026,11,26)  # Includes consumed adaptive recovery dates.
+LAST_CONSUMED=date(2026,12,1)  # Includes width benchmark test date.
 
 def plan(days, *, reason, today=None):
     if not isinstance(reason,str) or not reason.strip() or len(reason)>500:

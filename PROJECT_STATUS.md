@@ -9,9 +9,9 @@ Updated 2026-12-08.
 | 03 Streaming/lakehouse | VALIDATED_LOCAL | Real Kafka/Spark/Delta and live-origin Redis integration verified; durable continuous deployment pending |
 | 04 Geospatial labels | BLOCKED | Historical schedule ZIP and stop-label validation pending |
 | 05 Baseline ML | PILOT_VALIDATED | GPS displacement, not stop ETA |
-| 06 Advanced ML | PARTIAL | TCN/GNN verified, sequence LightGBM selected; adaptive run failed before training on missing eligible groups, recovery workflow submitted |
+| 06 Advanced ML | PARTIAL | TCN/GNN verified, sequence LightGBM selected; adaptive recovery run 48103593703 completed; all coverage checks passed but all width checks failed; candidate blocked |
 | 07 Features and inference | PARTIAL | Shared features, Redis, offline native inference tested; no production model serving |
-| 08 MLOps | PARTIAL | MLflow and artifact integrity verified; durable research registry with guarded rollback tested; retraining plan/CLI, fresh adaptive attempt; no automatic production deployment |
+| 08 MLOps | PARTIAL | MLflow and artifact integrity verified; durable research registry with guarded rollback tested; retraining plan/CLI and fresh adaptive experiment executed; no automatic production deployment |
 | 09 Product | LOCAL_VERIFIED | Browser tests, collector, Compose web crash recovery passed; permanent hosting pending |
 | 10 Verification | SCOPED_CI_PASSED | pip-audit and Bandit passed at 67d7c08; independent security/research review pending |
 | 11 Portfolio release | DRAFT_READY_FOR_REVIEW | README and evidence updated; nine stacked draft PRs remain unmerged |

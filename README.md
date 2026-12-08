@@ -30,7 +30,7 @@ docker compose up -d --build --wait redis web
 Open http://127.0.0.1:8000. Default mode performs no live polling. For optional authenticated local collection, securely export MTA_BUS_API_KEY and run `docker compose --profile live up -d --build`. Never commit keys. See [local deployment instructions](docs/LOCAL_DEPLOYMENT.md).
 
 ## Research boundaries
-The tested target is GPS displacement, not stop ETA. Experiments use chronological single-route historical samples; retrospective eligibility limits generalization. GNN uses observed coarse GPS transition cells, not road or GTFS topology. Validation-selected LightGBM outperformed TCN/GNN in their respective experiments. Production promotion remains blocked; local registry selection is research-only. Adaptive calibration data availability recovery is pending. No public cloud service, independent security audit or certified reliability.
+The tested target is GPS displacement, not stop ETA. Experiments use chronological single-route historical samples; retrospective eligibility limits generalization. GNN uses observed coarse GPS transition cells, not road or GTFS topology. Validation-selected LightGBM outperformed TCN/GNN in their respective experiments. Production promotion remains blocked; local registry selection is research-only. Fresh adaptive calibration completed: coverage exceeded 90% across all four tested scenarios, but prediction intervals exceeded the 600 m width gate. See [adaptive results](docs/ADAPTIVE_RESULTS.md). No public cloud service, independent security audit or certified reliability.
 
 ## Data
 - [MTA developer resources](https://api.mta.info/)

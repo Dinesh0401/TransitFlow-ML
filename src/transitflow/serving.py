@@ -1,5 +1,7 @@
 """Explicitly non-live movement replay endpoint; no untrusted model loading."""
 from datetime import datetime
+import os
+from .live_status import status as snapshot_status
 from typing import Literal
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -50,6 +52,9 @@ def create_app():
     def health():
         return {"status":"ok","mode":"REPLAY_ONLY","model":"constant_speed_baseline",
                 "trained_model_loaded":False,"stop_eta_supported":False}
+    @app.get("/v1/live-status")
+    def live_status():
+        return JSONResponse(snapshot_status(os.environ.get("TRANSITFLOW_LIVE_REPORT")),headers={"Cache-Control":"no-store"})
     @app.post("/v1/movement")
     def predict(request:Request):
         try:

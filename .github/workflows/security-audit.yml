@@ -1,0 +1,51 @@
+name: Scoped automated security audit
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-07-redis
+    paths:
+      - .github/workflows/security-audit.yml
+      - requirements-*.txt
+      - src/**
+permissions:
+  contents: read
+jobs:
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install pip-audit
+      - name: Audit resolved local runtime dependencies
+        run: pip-audit -r requirements-ingestion.txt -r requirements-serving.txt -r requirements-redis.txt --format json --output dependency-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: local-runtime-dependency-audit
+          path: dependency-audit.json
+          retention-days: 7
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install bandit
+      - name: Scan Python source (medium severity and confidence or higher)
+        run: bandit -r src/transitflow -ll -ii -f json -o source-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scoped-source-audit
+          path: source-audit.json
+          retention-days: 7

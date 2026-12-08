@@ -1,0 +1,33 @@
+"""Self-contained local replay interface; no external scripts or maps."""
+PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TransitFlow | Replay Lab</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0b1220;color:#e2e8f0}
+body{max-width:920px;margin:auto;padding:24px}h1{font-size:2rem;margin-bottom:4px}
+p{line-height:1.6;color:#b8c6d9}.tag{display:inline-block;border:1px solid #b99b54;padding:5px 10px;border-radius:6px;color:#f7cf78}
+section{border:1px solid #334155;background:#111c2c;border-radius:12px;padding:20px;margin:18px 0}
+label{display:block;font-weight:600;margin:12px 0 6px}textarea{box-sizing:border-box;width:100%;min-height:300px;background:#090e18;border:1px solid #475569;color:#e2e8f0;padding:12px;border-radius:8px;font:13px monospace}
+button{padding:11px 16px;border:0;border-radius:8px;background:#7dd3fc;color:#082030;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5}pre{white-space:pre-wrap;overflow-wrap:anywhere}.metric{font-size:2rem;font-weight:700;color:#7dd3fc}
+a{color:#7dd3fc}footer{color:#94a3b8;font-size:.9rem}
+</style></head><body>
+<header><span class="tag">REPLAY LAB — NOT LIVE</span><h1>TransitFlow ML</h1><p>Short-horizon GPS displacement exploration. Not bus-stop ETA or a deployed trained model.</p></header>
+<section><h2>Service status</h2><p id="health" role="status">Checking local API…</p></section>
+<section><h2>Try a prediction</h2><p>The initial example is synthetic. To test real historical observations, supply two normalized observations from the same trip, with mode REPLAY. This interface cannot authenticate their source.</p>
+<label for="payload">Observation pair (JSON)</label><textarea id="payload" spellcheck="false"></textarea>
+<button id="run">Run baseline prediction</button> <button id="reset">Reset synthetic example</button>
+<p id="status" role="status" aria-live="polite"></p></section>
+<section><h2>Prediction result</h2><div id="value" class="metric">—</div><p id="description">No prediction requested.</p><pre id="output"></pre></section>
+<footer>Local research tool. No live GPS, trained candidate, uncertainty intervals, or public deployment. <a href="/docs">API documentation</a></footer>
+<script>
+const el=id=>document.getElementById(id);
+const previous={source:"synthetic-fixture",vehicle_id:"example-1",route_id:"example-route",trip_id:"example-trip",latitude:40.75,longitude:-73.97,observed_at:"2026-10-07T12:00:00Z",available_at:"2026-10-07T12:00:05Z"};
+const current={...previous,latitude:40.751,observed_at:"2026-10-07T12:00:30Z",available_at:"2026-10-07T12:00:35Z"};
+function reset(){el("payload").value=JSON.stringify({mode:"SYNTHETIC",asof:current.available_at,previous,current},null,2);}
+reset();el("reset").onclick=reset;
+fetch("/health",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(x=>{el("health").textContent=x.mode+" | "+x.model+" | trained model loaded: "+x.trained_model_loaded}).catch(()=>{el("health").textContent="Local API unavailable"});
+el("run").onclick=async()=>{el("run").disabled=true;el("status").textContent="Evaluating…";el("value").textContent="—";el("output").textContent="";el("description").textContent="";
+try{const body=JSON.parse(el("payload").value);const response=await fetch("/v1/movement",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const result=await response.json();el("output").textContent=JSON.stringify(result,null,2);if(!response.ok){el("status").textContent="Rejected (HTTP "+response.status+")";return;}el("value").textContent=result.prediction_m.toFixed(2)+" m";el("description").textContent=result.mode+" · displacement baseline · 60–90 second target window";el("status").textContent="Completed";}
+catch(e){el("status").textContent="Request failed: "+e.message;}finally{el("run").disabled=false;}};
+</script></body></html>"""

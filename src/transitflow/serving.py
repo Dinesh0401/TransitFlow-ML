@@ -2,6 +2,8 @@
 from datetime import datetime
 from typing import Literal
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
+from .dashboard import PAGE
 from pydantic import BaseModel, ConfigDict, Field
 from .events import VehicleEvent
 from .ingestion import Observation
@@ -31,6 +33,10 @@ class Request(BaseModel):
 
 def create_app():
     app=FastAPI(title="TransitFlow movement replay",version="0.1.0")
+    @app.get("/",response_class=HTMLResponse,include_in_schema=False)
+    def dashboard():
+        return HTMLResponse(PAGE,headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff",
+            "Referrer-Policy":"no-referrer","X-Frame-Options":"DENY"})
     @app.get("/health")
     def health():
         return {"status":"ok","mode":"REPLAY_ONLY","model":"constant_speed_baseline",

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 from .trajectory import distance_m
+from .features import movement_features
 
 NY = ZoneInfo("America/New_York")
 
@@ -58,13 +59,11 @@ def build_examples(observations, max_rows=100000):
                 continue
             current = next(iter(known[current_t].values()))
             previous = next(iter(known[previous_t].values()))
-            age = (asof-current_t).total_seconds()
-            dt = (current_t-previous_t).total_seconds()
-            if not 0 <= age <= 120 or not 0 < dt <= 300:
+            try:
+                features = movement_features(previous,current,asof)
+            except ValueError:
                 continue
-            speed = distance_m(previous.event,current.event)/dt
-            if speed > 35:
-                continue
+            speed,age=features[2:4]
             last_prediction = current_t
             target_i = bisect_left(times,asof+timedelta(seconds=60))
             if target_i == len(times) or times[target_i] > asof+timedelta(seconds=90):
@@ -77,9 +76,6 @@ def build_examples(observations, max_rows=100000):
             displacement = distance_m(current.event,future.event)
             if displacement/horizon > 35:
                 continue
-            local = asof.astimezone(NY)
-            features = (current.event.latitude,current.event.longitude,speed,age,dt,
-                        local.hour+local.minute/60)
             out.append(Example(asof,future.available_at,displacement,features,speed*(75+age)))
     return sorted(out,key=lambda x:x.asof)
 

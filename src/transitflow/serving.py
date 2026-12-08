@@ -1,0 +1,50 @@
+"""Explicitly non-live movement replay endpoint; no untrusted model loading."""
+from datetime import datetime
+from typing import Literal
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from .events import VehicleEvent
+from .ingestion import Observation
+from .features import movement_features, FEATURE_VERSION
+
+class Position(BaseModel):
+    model_config=ConfigDict(extra="forbid",allow_inf_nan=False)
+    source: str=Field(min_length=1,max_length=100)
+    vehicle_id: str=Field(min_length=1,max_length=100)
+    route_id: str=Field(min_length=1,max_length=100)
+    trip_id: str=Field(min_length=1,max_length=200)
+    observed_at: datetime
+    available_at: datetime
+    latitude: float=Field(ge=-90,le=90)
+    longitude: float=Field(ge=-180,le=180)
+    def observation(self):
+        event=VehicleEvent(self.source,self.vehicle_id,self.route_id,self.observed_at,
+                           self.latitude,self.longitude,self.trip_id)
+        return Observation(event,self.available_at)
+
+class Request(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    mode: Literal["REPLAY","SYNTHETIC"]
+    asof: datetime
+    previous: Position
+    current: Position
+
+def create_app():
+    app=FastAPI(title="TransitFlow movement replay",version="0.1.0")
+    @app.get("/health")
+    def health():
+        return {"status":"ok","mode":"REPLAY_ONLY","model":"constant_speed_baseline",
+                "trained_model_loaded":False,"stop_eta_supported":False}
+    @app.post("/v1/movement")
+    def predict(request:Request):
+        try:
+            values=movement_features(request.previous.observation(),request.current.observation(),request.asof)
+        except (ValueError,TypeError):
+            raise HTTPException(status_code=422,detail="invalid, stale or unavailable observation pair") from None
+        return {"mode":request.mode,"task":"displacement","target_horizon_seconds":[60,90],
+                "prediction_m":values[2]*(75+values[3]),"feature_version":FEATURE_VERSION,
+                "model_version":"constant-speed-v1","trained_model":False,
+                "uncertainty":None,"asof":request.asof.isoformat(),"stop_eta_supported":False}
+    return app
+
+app=create_app()

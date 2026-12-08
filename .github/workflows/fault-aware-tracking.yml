@@ -1,0 +1,47 @@
+name: Fault-aware training and MLflow registry
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-08-09-tracking
+    paths:
+      - src/transitflow/fault_aware.py
+      - src/transitflow/tracking.py
+      - requirements-tracking.txt
+      - .github/workflows/fault-aware-tracking.yml
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      PYTHONPATH: src
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-ingestion.txt -r requirements-tracking.txt
+      - name: Train fixed fault-aware candidate on new dates
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m transitflow.fault_aware --model-output data/candidate.txt | tee fault-aware-report.json
+      - name: Track and register research candidate
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m transitflow.tracking fault-aware-report.json data/candidate.txt --tracking-uri sqlite:///data/mlflow.db --git-sha "$GITHUB_SHA" | tee tracking-report.json
+      - name: Record eligibility decision
+        run: python -m transitflow.audit_candidate fault-aware-report.json --output decision.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fault-aware-evidence
+          path: |
+            fault-aware-report.json
+            tracking-report.json
+            decision.json
+          retention-days: 7

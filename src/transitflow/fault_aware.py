@@ -1,0 +1,92 @@
+"""New disjoint historical experiment: fault-aware augmentation and calibration."""
+import argparse
+import json
+from datetime import date
+from pathlib import Path
+from statistics import median
+from .history import download
+from .ingestion import read_archive
+from .movement import build_examples
+from .multiday import purge_days,evaluate
+from .robustness import SCENARIOS, conformal_radius,intervals,interval_metrics
+
+DAYS=("2026-10-15","2026-10-16","2026-10-17","2026-10-18")
+MODERATE=("clean","delay_30s","drop_20pct","combined")
+
+def cohorts(raw):
+    return {name:build_examples(raw,delay_seconds=delay,drop_percent=drop)
+            for name,(delay,drop) in SCENARIOS.items()}
+
+def experiment(raw_days,model_output):
+    import numpy as np
+    from lightgbm import LGBMRegressor
+    splits=[cohorts(raw) for raw in raw_days]
+    clean=purge_days([s["clean"] for s in splits])
+    # Each role has a different UTC partition. Purge augmented labels across role boundaries too.
+    for i in range(3):
+        boundary=min(r.asof for name in MODERATE for r in splits[i+1][name])
+        for name in MODERATE:
+            splits[i][name]=[r for r in splits[i][name] if r.asof<boundary and r.label_available<boundary]
+            if len(splits[i][name])<100:
+                raise ValueError("insufficient augmented rows")
+    train=[r for name in MODERATE for r in splits[0][name]]
+    calibration={name:splits[2][name] for name in MODERATE}
+    X=lambda rows:np.asarray([r.features for r in rows])
+    Y=lambda rows:[r.target for r in rows]
+    params=dict(n_estimators=100,num_leaves=15,random_state=42,n_jobs=2,verbosity=-1,deterministic=True,force_col_wise=True)
+    point=LGBMRegressor(**params)
+    low=LGBMRegressor(**params,objective="quantile",alpha=.05)
+    high=LGBMRegressor(**params,objective="quantile",alpha=.95)
+    for model in (point,low,high):
+        model.fit(X(train),Y(train))
+    def predict(m,rows):
+        return [max(0,float(x)) for x in m.predict(X(rows))]
+    # Fixed worst-scenario calibration radius, not selected on test.
+    radii={}
+    for name,rows in calibration.items():
+        lo,hi=predict(low,rows),predict(high,rows)
+        scores=[max(0,min(a,b)-y,y-max(a,b)) for y,a,b in zip(Y(rows),lo,hi)]
+        radii[name]=conformal_radius(scores,alpha=.1)
+    radius=max(radii.values())
+    def score(rows):
+        if not rows:
+            return {"eligible_examples":0,"status":"NO_ELIGIBLE_PREDICTIONS"}
+        return {"eligible_examples":len(rows),"status":"EVALUATED","point":evaluate(Y(rows),predict(point,rows)),
+                "median":evaluate(Y(rows),[median(Y(clean[0]))]*len(rows)),
+                "quantile_conformal":interval_metrics(Y(rows),intervals(predict(low,rows),predict(high,rows),radius))}
+    results={}
+    for name,rows in splits[3].items():
+        results[name]=score(rows)
+        results[name]["relative_eligible_count"]=len(rows)/len(splits[3]["clean"])
+    target=Path(model_output)
+    target.parent.mkdir(parents=True,exist_ok=True)
+    # LightGBM native text, not pickle; candidate only, no production serving.
+    with target.open("x",encoding="utf-8") as f:
+        f.write(point.booster_.model_to_string())
+    return {"mode":"REPLAY","task":"retrospective GPS displacement, NOT stop ETA",
+            "training_augmented_examples":len(train),"clean_split_sizes":list(map(len,clean)),
+            "calibration_radii_m":radii,"worst_calibration_radius_m":radius,
+            "validation":{name:score(splits[1][name]) for name in MODERATE},
+            "scenarios":results,"limitations":["single route; first-N archive sampling",
+             "fault cohorts differ; not paired causal effects","no temporal coverage guarantee",
+             "native point model only; interval model artifacts not exported","not stop ETA"]}
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--directory",default="data/fault-aware")
+    p.add_argument("--limit",type=int,default=10000)
+    p.add_argument("--model-output",required=True)
+    a=p.parse_args()
+    if not 0<a.limit<=100000:
+        p.error("invalid limit")
+    raw=[]; manifests=[]
+    for day in DAYS:
+        path,m=download(date.fromisoformat(day),a.directory)
+        raw.append(list(read_archive(path,"M15",a.limit)))
+        manifests.append({k:m[k] for k in ("partition_date_utc","sha256","bytes","parquet_rows","license","source_url")})
+    report=experiment(raw,a.model_output)
+    report["archives"]=manifests
+    print(json.dumps(report,indent=2,allow_nan=False))
+
+if __name__=="__main__":
+    main()

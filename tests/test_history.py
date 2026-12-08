@@ -21,7 +21,7 @@ class HistoricalTests(unittest.TestCase):
             select_partition(info, DAY)
 
     def test_documented_license_variants(self):
-        for label in ("CC-BY-4.0", "CC BY 4.0 (TransitLab processing); MTA feed terms apply",
+        for label in ("CC BY 4.0 for our processing. The underlying MTA feeds carry the MTA\x27s own data terms.", "CC-BY-4.0", "CC BY 4.0 (TransitLab processing); MTA feed terms apply",
                       "https://creativecommons.org/licenses/by/4.0/"):
             with self.subTest(label=label):
                 info = {"tables": [{"name": "bus_vehicle_positions", "license": label, "files": [partition_url(DAY)]}]}

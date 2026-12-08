@@ -138,9 +138,13 @@ def main(argv=None):
     path, record = download(args.date, args.directory)
     count = 0
     ids = set()
+    observations = []
+    if not 0 < args.limit <= 100000:
+        raise ValueError('sample limit must be between 1 and 100000')
     vehicles = set()
     earliest = latest = None
     for observation in read_archive(path, args.route, args.limit):
+        observations.append(observation)
         event = observation.event
         count += 1
         ids.add(event.event_id)
@@ -149,7 +153,9 @@ def main(argv=None):
         latest = event.observed_at if latest is None else max(latest, event.observed_at)
     if not count:
         raise ValueError("no usable observations for requested route")
-    print(json.dumps({**record, "mode": "REPLAY", "route": args.route, "sample_limit": args.limit,
+    from .trajectory import prepare
+    _, quality = prepare(observations)
+    print(json.dumps({**record, "trajectory_quality": quality, "mode": "REPLAY", "route": args.route, "sample_limit": args.limit,
                       "sample_rows": count, "unique_event_ids": len(ids), "sample_vehicles": len(vehicles),
                       "sample_first_observation": earliest.isoformat(), "sample_last_observation": latest.isoformat()}, indent=2))
     return 0

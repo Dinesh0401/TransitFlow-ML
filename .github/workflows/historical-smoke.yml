@@ -6,6 +6,7 @@ on:
       - engineering/phase-02-ingestion
     paths:
       - src/transitflow/history.py
+      - src/transitflow/trajectory.py
       - .github/workflows/historical-smoke.yml
 permissions:
   contents: read

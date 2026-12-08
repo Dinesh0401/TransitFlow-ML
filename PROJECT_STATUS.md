@@ -3,11 +3,11 @@ Updated 2026-12-08.
 
 | Phase | Status | Evidence / blocker |
 |---|---|---|
-| 00 Research and feasibility | IN_PROGRESS | Historical keyless access documented; actual archive sample and schedule compatibility pending |
+| 00 Research and feasibility | IN_PROGRESS | Actual 98,813,815-byte archive verified in run 48075635470; historical GTFS compatibility and upstream terms review pending |
 | 01 Engineering foundation | CI_PASSED_REVIEW_PENDING | Run 48073696051 success; PR #1 draft |
-| 02 Historical and live ingestion | IN_PROGRESS | Run 48074224678 success for adapter fixtures; added keyless historical downloader and smoke workflow, run 48074797959 passed 16 tests; historical smoke 48074798182 reached catalog but rejected its license label; compatibility fix and revalidation pending; live key required |
+| 02 Historical and live ingestion | IN_PROGRESS | Historical smoke run 48075635470 passed; 5,362,727 partition rows, 10,000 M15 sample rows; unit CI run 48075635242 passed; live key required |
 | 03 Streaming/lakehouse | NOT_STARTED | Resource assessment required |
-| 04 Geospatial labels | NOT_STARTED | Historical GTFS alignment required |
+| 04 Geospatial labels | NOT_STARTED | Offline trajectory audit implementation added; actual trajectory CI and historical GTFS alignment pending |
 | 05 Baseline ML | NOT_STARTED | Validated labels required |
 | 06 Advanced ML | NOT_STARTED | Baseline comparison required |
 | 07 Features and inference | NOT_STARTED | Model validation required |

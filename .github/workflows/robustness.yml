@@ -7,6 +7,8 @@ on:
     paths:
       - src/transitflow/robustness.py
       - src/transitflow/movement.py
+      - src/transitflow/promotion.py
+      - src/transitflow/audit_candidate.py
       - .github/workflows/robustness.yml
 permissions:
   contents: read
@@ -29,8 +31,12 @@ jobs:
         run: |
           set -o pipefail
           python -m transitflow.robustness --limit 10000 | tee robustness-report.json
+      - name: Evaluate research-only promotion gate
+        run: python -m transitflow.audit_candidate robustness-report.json --output candidate-decision.json
       - uses: actions/upload-artifact@v4
         with:
           name: robustness-report
-          path: robustness-report.json
+          path: |
+            robustness-report.json
+            candidate-decision.json
           retention-days: 7

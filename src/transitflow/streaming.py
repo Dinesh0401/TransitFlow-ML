@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 
-def session(storage="parquet"):
+def session(storage="parquet", *, kafka=False):
     from pyspark.sql import SparkSession
     builder=(SparkSession.builder.appName("TransitFlow").config("spark.sql.session.timeZone","UTC")
              .config("spark.sql.shuffle.partitions","2"))
@@ -10,9 +10,12 @@ def session(storage="parquet"):
         from delta import configure_spark_with_delta_pip
         builder=builder.config("spark.sql.extensions","io.delta.sql.DeltaSparkSessionExtension").config(
             "spark.sql.catalog.spark_catalog","org.apache.spark.sql.delta.catalog.DeltaCatalog")
-        return configure_spark_with_delta_pip(builder).getOrCreate()
+        extra=["org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.6"] if kafka else []
+        return configure_spark_with_delta_pip(builder,extra_packages=extra).getOrCreate()
     if storage!="parquet":
         raise ValueError("unsupported storage")
+    if kafka:
+        builder=builder.config("spark.jars.packages","org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.6")
     return builder.getOrCreate()
 
 def ensure_storage(root,storage):
@@ -95,7 +98,7 @@ def main(argv=None):
     p.add_argument("--topic",default="transitflow.observations")
     p.add_argument("--storage",choices=("parquet","delta"),default="parquet")
     args = p.parse_args(argv)
-    spark = session(args.storage)
+    spark = session(args.storage,kafka=bool(args.brokers))
     try:
         bronze(spark,args.root,brokers=args.brokers,topic=args.topic,input_dir=args.input_dir,storage=args.storage)
         silver(spark,args.root,storage=args.storage)

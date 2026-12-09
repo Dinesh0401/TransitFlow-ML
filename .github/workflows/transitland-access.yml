@@ -12,7 +12,7 @@ permissions:
 jobs:
   access:
     runs-on: ubuntu-24.04
-    timeout-minutes: 6
+    timeout-minutes: 12
     env:
       PYTHONPATH: src
     steps:
@@ -22,13 +22,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - run: pip install -r requirements-ingestion.txt
       - name: Verify key and pinned historical entitlement
         env:
           TRANSITLAND_API_KEY: ${{ secrets.TRANSITLAND_API_KEY }}
-        run: python -m transitflow.transitland_probe
+        run: python -m transitflow.transitland_probe --archive-output "$RUNNER_TEMP/pinned-manhattan.zip"
+      - name: Audit archived GPS against pinned schedule
+        run: |
+          python -m transitflow.history --date 2026-10-06 --directory "$RUNNER_TEMP/gps" --route M15 --limit 10000 > /dev/null
+          python -m transitflow.gtfs_static --schedule "$RUNNER_TEMP/pinned-manhattan.zip" --sha1 44b9897f35b3b0a4a167f3f53f9ff4e5774e0d01 --archive "$RUNNER_TEMP/gps/2026-10-06.parquet" --route M15 --limit 10000 > historical-schedule-audit.json
+          cat historical-schedule-audit.json
+      - name: Remove temporary source data
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/pinned-manhattan.zip" "$RUNNER_TEMP/gps"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: transitland-access-evidence
-          path: transitland-access-report.json
+          path: |
+            transitland-access-report.json
+            historical-schedule-audit.json
           retention-days: 7

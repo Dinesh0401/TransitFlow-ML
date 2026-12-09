@@ -20,9 +20,9 @@ class TransitlandTests(unittest.TestCase):
 
     def test_archive_redirect_policy(self):
         from transitflow.transitland_probe import archive_redirect
-        for url in ("https://storage.googleapis.com/bucket/file?signature=fixture","https://example.s3.us-east-1.amazonaws.com/archive"):
+        for url in ("https://transitland.blob.core.windows.net/archive/file?signature=fixture","https://storage.googleapis.com/bucket/file?signature=fixture","https://example.s3.us-east-1.amazonaws.com/archive"):
             self.assertEqual(archive_redirect(url),url)
-        for url in ("http://storage.googleapis.com/file","https://storage.googleapis.com.evil.test/x","https://localhost/x","https://user@storage.googleapis.com/x","https://storage.googleapis.com:444/x"):
+        for url in ("http://storage.googleapis.com/file","https://storage.googleapis.com.evil.test/x","https://localhost/x","https://other.blob.core.windows.net/x","https://transitland.blob.core.windows.net.evil.test/x","https://user@storage.googleapis.com/x","https://storage.googleapis.com:444/x"):
             with self.assertRaises(ValueError):archive_redirect(url)
 
     def test_redirect_diagnostic_never_includes_signed_url(self):

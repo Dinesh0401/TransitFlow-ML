@@ -1,4 +1,5 @@
 """Verify authorized historical GTFS access without printing keys, URLs or raw data."""
+import argparse
 import hashlib
 import io
 import json
@@ -23,7 +24,7 @@ def archive_redirect(url):
     """Allow one HTTPS cloud-object download; no API key forwarded."""
     p=urlsplit(url or "")
     host=p.hostname or ""
-    allowed=(host=="storage.googleapis.com" or host=="s3.amazonaws.com" or
+    allowed=(host=="transitland.blob.core.windows.net" or host=="storage.googleapis.com" or host=="s3.amazonaws.com" or
              host.endswith(".s3.amazonaws.com") or
              (host.endswith(".amazonaws.com") and any(part=="s3" or part.startswith("s3-") for part in host.split(".")[:-2])) or
              host.endswith(".storage.googleapis.com"))
@@ -72,7 +73,7 @@ def get(suffix,key,limit):
     except (URLError,OSError):
         raise RuntimeError("Transitland transport failure") from None
 
-def probe(key,fetch=get):
+def probe(key,fetch=get,archive_path=None):
     if not isinstance(key,str) or not key.strip():raise ValueError("TRANSITLAND_API_KEY missing")
     code,raw=fetch(SHA,key,MAX_META)
     result={"metadata_http_status":code,"authentication_verified":False,"historical_download_verified":False,"arrival_ground_truth_verified":False,"production_promotion":False}
@@ -98,15 +99,21 @@ def probe(key,fetch=get):
     with ZipFile(io.BytesIO(raw)) as z:
         required={"routes.txt","trips.txt","stops.txt","stop_times.txt"}
         if not required.issubset(z.namelist()):raise ValueError("missing GTFS tables")
+    if archive_path is not None:
+        with Path(archive_path).open("xb") as out:
+            out.write(raw)
     result.update(status="HISTORICAL_ARCHIVE_VERIFIED",historical_download_verified=True,
                   archive_bytes=len(raw),archive_sha256=hashlib.sha256(raw).hexdigest())
     return result
 
 def main():
-    report=probe(os.environ.get("TRANSITLAND_API_KEY",""))
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--archive-output",type=Path,help="Private local file only; do not redistribute")
+    a=p.parse_args()
+    report=probe(os.environ.get("TRANSITLAND_API_KEY",""),archive_path=a.archive_output)
     Path("transitland-access-report.json").write_text(json.dumps(report,indent=2))
     print(json.dumps(report,indent=2))
-    if not report["authentication_verified"]:return 2
+    if not report["historical_download_verified"]:return 2
     return 0
 if __name__=="__main__":
     raise SystemExit(main())

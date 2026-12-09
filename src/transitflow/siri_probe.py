@@ -10,7 +10,7 @@ from urllib.error import HTTPError,URLError
 from .events import timestamp
 from .stop_observations import read_index
 
-URL="https://bustime.mta.info/api/siri/vehicle-monitoring.json"
+URL="https://bustime-classic.mta.info/api/siri/vehicle-monitoring.json"
 LINE="MTA NYCT_M15"
 MAX_BYTES=16*1024*1024
 class NoRedirect(HTTPRedirectHandler):

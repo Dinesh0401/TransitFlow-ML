@@ -20,3 +20,6 @@ No independent agents, verified stop ETA, permanent cloud host or production mod
 Local runtime: 21 exact wheel hashes verified (48226805357), adopted in Docker; rebuild CI pending. MIT approved for original code. Independent security and full environment reproducibility remain pending.
 
 Research security remediation validated at d9c2a4c: 55 previous tracking advisory records reduced to zero detected in the newly resolved environment (48229191120). 92-wheel tracking lock committed. Six workflows passed on prior SHA. Local research only; fresh calibration and external reference validation are blocked.
+
+## Final main integration (2026-12-09)
+Nine PRs merged into main 8768316; all six final workflows passed, 159 unit tests, browser and Docker checks. Version 1.0.0 research prerelease prepared; publication depends on release workflow result. Current fresh calibration preflight: zero completed eligible dates listed after Dec 8; no production promotion or cloud service. See RELEASE_NOTES.md.

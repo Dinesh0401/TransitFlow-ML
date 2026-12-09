@@ -11,3 +11,6 @@ Owner approved MIT for original code; LICENSE added. Hash-locked 21-package loca
 Latest security gate: tracking environment failed 55 advisory records across two packages in 48228388209. Do not merge until remediated or explicitly scoped out with documented review. ML wheel lock passed, and pinned images have new rebuild checks pending. Private deployment guide available; no server account configured.
 
 Release gate at d9c2a4c: six CI workflows passed, including MLflow 3.18.0 compatibility and no known Python audit findings in the tested environments. Tracking lock adoption requires revalidation on the new commit. Fresh completed data after Dec 8 remains unavailable; production promotion stays blocked. Independent review, actual cloud hosting and complete dependency locking outside these profiles are pending.
+
+## Final main integration (2026-12-09)
+All nine PRs merged, no open PRs, exact tested source tree preserved. Main 8768316 passed all six workflows and 159 tests; runtime, ML and tracking audits detected no known vulnerabilities in scoped Python environments. Version and release notes prepared. Publishing is contingent on the release workflow's content comparison, clean locked-runtime tests and successful GitHub release creation. Research prerelease only, independent security, permanent hosting and model validation remain pending.

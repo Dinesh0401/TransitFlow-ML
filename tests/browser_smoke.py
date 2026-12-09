@@ -4,13 +4,20 @@ import os
 import subprocess
 import sys
 import time
+import tempfile
+from datetime import datetime,timezone,timedelta
+from pathlib import Path
 from urllib.request import urlopen
 from playwright.sync_api import sync_playwright, expect
 
 BASE="http://127.0.0.1:8765"
 
 def main():
-    server=subprocess.Popen([sys.executable,"-m","uvicorn","transitflow.serving:app","--host","127.0.0.1","--port","8765"])
+    temp=tempfile.TemporaryDirectory()
+    report=Path(temp.name)/"siri.json"
+    data={"mode":"SIRI_PROXIMITY_AUDIT","audited_at_utc":datetime.now(timezone.utc).isoformat(),"verified_arrival_labels":False,"production_promotion":False,"counts":{"activities":14,"fresh_route_stop_proximity":12,"provider_at_stop_proximity":2,"excluded_progress_status":2}}
+    report.write_text(json.dumps(data))
+    server=subprocess.Popen([sys.executable,"-m","uvicorn","transitflow.serving:app","--host","127.0.0.1","--port","8765"],env={**os.environ,"TRANSITFLOW_SIRI_REPORT":str(report)})
     try:
         for _ in range(60):
             if server.poll() is not None:
@@ -29,7 +36,16 @@ def main():
                 page=browser.new_page(viewport={"width":width,"height":height})
                 errors=[]
                 page.on("pageerror",lambda error:errors.append(str(error)))
+                data["audited_at_utc"]=datetime.now(timezone.utc).isoformat()
+                report.write_text(json.dumps(data))
                 page.goto(BASE)
+                expect(page.locator("#proximity-status")).to_contain_text("RECENT_AUDIT")
+                expect(page.locator("#proximity-status")).to_contain_text("12/14")
+                data["audited_at_utc"]=(datetime.now(timezone.utc)-timedelta(seconds=121)).isoformat()
+                report.write_text(json.dumps(data))
+                page.locator("#refresh-snapshot").click()
+                expect(page.locator("#proximity-status")).to_contain_text("STALE_AUDIT")
+                expect(page.locator("#proximity-status")).to_contain_text("NOT verified arrivals")
                 expect(page.locator("#health")).to_contain_text("REPLAY_ONLY")
                 expect(page.get_by_text("REPLAY LAB — NOT LIVE")).to_be_visible()
                 expect(page.get_by_label("Observation pair (JSON)")).to_be_visible()
@@ -72,6 +88,7 @@ def main():
         except subprocess.TimeoutExpired:
             server.kill()
             server.wait()
+        temp.cleanup()
 
 if __name__=="__main__":
     main()

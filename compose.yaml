@@ -11,6 +11,7 @@ services:
       timeout: 3s
       retries: 10
   web:
+    platform: linux/amd64
     build: .
     image: transitflow-local:dev
     ports:
@@ -31,6 +32,7 @@ services:
       timeout: 4s
       retries: 10
   collector:
+    platform: linux/amd64
     profiles: [live]
     image: transitflow-local:dev
     build: .

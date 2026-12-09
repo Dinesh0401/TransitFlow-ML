@@ -17,3 +17,4 @@ Updated 2026-12-09.
 | 11 Portfolio release | DRAFT_READY_FOR_REVIEW | README/evidence updated; nine stacked draft PRs unmerged |
 
 No independent agents, verified stop ETA, permanent cloud host or production model promotion. Fresh-data planner reserves only completed catalog-listed dates after Dec 8, preserves reservations locally; listed dates require eligibility preflight. Branch commits are not equivalent to profile contributions.
+Local runtime: 21 exact wheel hashes verified (48226805357), adopted in Docker; rebuild CI pending. MIT approved for original code. Independent security and full environment reproducibility remain pending.

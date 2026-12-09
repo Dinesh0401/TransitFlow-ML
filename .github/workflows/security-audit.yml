@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/security-audit.yml
       - requirements-*.txt
+      - locks/**
       - src/**
 permissions:
   contents: read
@@ -24,7 +25,7 @@ jobs:
           python-version: "3.11"
       - run: python -m pip install pip-audit
       - name: Audit resolved local runtime dependencies
-        run: pip-audit -r requirements-ingestion.txt -r requirements-serving.txt -r requirements-redis.txt --format json --output dependency-audit.json
+        run: pip-audit -r locks/runtime-linux-x86_64-py311.txt --require-hashes --format json --output dependency-audit.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

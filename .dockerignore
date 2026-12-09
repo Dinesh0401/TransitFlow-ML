@@ -7,3 +7,6 @@
 !src/**
 **/__pycache__/
 **/*.pyc
+
+!locks/
+!locks/runtime-linux-x86_64-py311.txt

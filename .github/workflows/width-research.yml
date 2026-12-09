@@ -1,0 +1,39 @@
+name: Fresh width-efficient calibration
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-07-redis
+    paths:
+      - src/transitflow/width_retry.py
+      - src/transitflow/width_calibration.py
+      - .github/workflows/width-research.yml
+permissions:
+  contents: read
+jobs:
+  width:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PYTHONPATH: src
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-ingestion.txt -r requirements-ml.txt
+      - name: Preflight, train, calibrate and evaluate
+        run: python -m transitflow.width_retry
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: width-calibration-evidence
+          path: |
+            width-preflight.json
+            width-report.json
+            width-decision.json
+          retention-days: 7

@@ -61,7 +61,8 @@ def audit(path, expected_sha1, route_short_name, observations):
         items.append(item)
     stats = dict(total=len(items), exact_trip_active_candidate=0, missing_trip_id=0,
                  unmatched_trip_id=0, route_mismatch=0, inactive_service=0,
-                 ambiguous_service_date=0, outside_feed_span=0)
+                 ambiguous_service_date=0, outside_feed_span=0,
+                 explicit_start_date=0, invalid_start_date=0)
     with ZipFile(path) as z:
         info = list(rows(z,"feed_info.txt"))
         if len(info) != 1 or not info[0].get("feed_start_date") or not info[0].get("feed_end_date"):
@@ -81,6 +82,19 @@ def audit(path, expected_sha1, route_short_name, observations):
             e = item.event
             local_day = e.observed_at.astimezone(NY).date()
             days = [d for d in (local_day,local_day-timedelta(days=1)) if start <= d <= end]
+            hint=item.service_start_date
+            if e.source=='mta:gtfs-rt' and hint is not None:
+                try:
+                    if len(hint)!=8 or not hint.isascii() or not hint.isdigit():
+                        raise ValueError('invalid start date format')
+                    declared=datetime.strptime(hint,'%Y%m%d').date()
+                    if declared not in days:
+                        raise ValueError('start date outside allowed service days')
+                except (ValueError,TypeError):
+                    stats['invalid_start_date']+=1
+                    continue
+                days=[declared]
+                stats['explicit_start_date']+=1
             if not days:
                 stats["outside_feed_span"] += 1
             elif not e.trip_id:

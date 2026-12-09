@@ -9,6 +9,11 @@ class Observation:
     event: VehicleEvent
     available_at: datetime
     provider_record_id: str | None = None
+    # Transient GTFS-RT audit metadata; not part of persisted event identity.
+    service_start_date: str | None = None
+    stop_id: str | None = None
+    stop_sequence: int | None = None
+    stop_status: str | None = None
 
     def __post_init__(self):
         if self.available_at.utcoffset() is None:
@@ -59,7 +64,7 @@ ARCHIVE_COLUMNS = ("row_id", "event", "source", "vehicle_id", "route_id", "trip_
                    "vehicle_ts", "observed_at", "lat", "lon")
 
 
-def read_archive(path, route, limit=10000):
+def read_archive(path, route, limit=10000, *, clock_audit=None):
     """Yield up to limit valid position rows from a local file; fail on invalid matching rows."""
     import pyarrow.parquet as pq
     if not route or limit < 1:
@@ -69,17 +74,34 @@ def read_archive(path, route, limit=10000):
     if missing:
         raise ValueError("archive schema missing: " + ", ".join(sorted(missing)))
     emitted = 0
+    rejected = 0
+    if clock_audit is not None:
+        clock_audit.update(accepted=0, clock_rejected=0)
     for batch in parquet.iter_batches(batch_size=4096, columns=list(ARCHIVE_COLUMNS)):
         for row in batch.to_pylist():
             if row["route_id"] != route:
                 continue
+            # Opt-in quarantine for known clock inversion only; other defects fail closed.
+            if clock_audit is not None and row['event'] in {'baseline','added','changed'}:
+                if utc_archive_time(row['vehicle_ts']) > utc_archive_time(row['observed_at']):
+                    rejected += 1
+                    clock_audit['clock_rejected'] = rejected
+                    if rejected > 100:
+                        raise ValueError('clock rejection count exceeded 100')
+                    continue
             item = archive_observation(row)
             if item is None:
                 continue
-            yield item
             emitted += 1
+            if clock_audit is not None:
+                clock_audit['accepted'] = emitted
+            yield item
             if emitted >= limit:
+                if clock_audit is not None and rejected / (emitted + rejected) > .01:
+                    raise ValueError('clock rejection rate exceeds 1%')
                 return
+    if clock_audit is not None and rejected and rejected / (emitted + rejected) > .01:
+        raise ValueError('clock rejection rate exceeds 1%')
 
 
 def decode_gtfs(payload: bytes, received_at: datetime, route=None):
@@ -105,4 +127,8 @@ def decode_gtfs(payload: bytes, received_at: datetime, route=None):
         event = VehicleEvent(source="mta:gtfs-rt", vehicle_id=v.vehicle.id,
             route_id=v.trip.route_id, observed_at=datetime.fromtimestamp(v.timestamp, timezone.utc),
             latitude=v.position.latitude, longitude=v.position.longitude, trip_id=v.trip.trip_id or None)
-        yield Observation(event, received_at, entity.id)
+        yield Observation(event, received_at, entity.id,
+                          v.trip.start_date if v.trip.HasField('start_date') else None,
+                          v.stop_id if v.HasField('stop_id') else None,
+                          v.current_stop_sequence if v.HasField('current_stop_sequence') else None,
+                          pb.VehiclePosition.VehicleStopStatus.Name(v.current_status) if v.HasField('current_status') else None)

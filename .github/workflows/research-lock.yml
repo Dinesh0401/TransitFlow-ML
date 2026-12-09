@@ -21,6 +21,7 @@ jobs:
         profile: [ml, tracking]
     env:
       PROFILE: ${{ matrix.profile }}
+      PYTHONPATH: src
       OMP_NUM_THREADS: '2'
       OPENBLAS_NUM_THREADS: '2'
     steps:
@@ -52,6 +53,19 @@ jobs:
         run: |
           python -m pip install pip-audit
           pip-audit -r "lock-evidence/${PROFILE}.txt" --require-hashes --format json --output "lock-evidence/${PROFILE}-audit.json"
+      - name: Summarize vulnerability evidence
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          p=Path("lock-evidence")/(os.environ["PROFILE"]+"-audit.json")
+          if p.exists():
+              r=json.loads(p.read_text())
+              for dep in r.get("dependencies", []):
+                  for v in dep.get("vulns", []):
+                      print(dep["name"],dep["version"],v["id"],"fix_versions:",v.get("fix_versions",[]))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

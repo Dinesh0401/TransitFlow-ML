@@ -2,10 +2,14 @@ name: Replay browser integration
 on:
   push:
     branches:
+      - main
       - engineering/phase-08-09-tracking
       - engineering/phase-07-redis
     paths:
       - src/transitflow/dashboard.py
+      - src/transitflow/arrival_evidence.py
+      - src/transitflow/proximity_status.py
+      - src/transitflow/collector_status.py
       - src/transitflow/serving.py
       - src/transitflow/local_security.py
       - tests/browser_smoke.py

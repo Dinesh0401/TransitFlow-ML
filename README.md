@@ -17,13 +17,15 @@ Historical archive / MTA GPS → Kafka → Spark → Delta Lake → Redis → re
 | Sequential ML and TCN | [Fresh chronological benchmark](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48090308354) |
 | Graph model ablation | [Fresh historical GNN experiment](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48102281698) |
 | Local deployment and web recovery | [Compose crash recovery](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48101602588) |
-| Unit and fixture tests | [155 passed at 75b3cda](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48221312161) |
+| Unit and fixture tests | [159 passed at 4eba2b7](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48221704920) |
 | Scoped automated security | [Dependency/source checks passed](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48213442847) |
 
 | Pinned historical GTFS and GPS alignment | [Authenticated ZIP; 5,371/10,000 unique active trip candidates](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48220281825) |
 | GPS stop-zone entry research | [765 candidates at 30 m; median bracket 30 s](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48220668872) |
 
 | Multi-day stop-zone sensitivity | [0, 0, 14 candidates at 30 m on Oct 7–9; inconsistent yield](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48221312163) |
+
+| Local research release candidate | [Docker health, evidence API and fresh-date preflight](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48221705044) |
 
 ## Run locally
 From this development branch, with Docker Compose installed:

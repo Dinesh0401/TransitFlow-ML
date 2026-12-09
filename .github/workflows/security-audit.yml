@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - main
       - engineering/phase-07-redis
     paths:
       - .github/workflows/security-audit.yml

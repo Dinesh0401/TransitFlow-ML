@@ -3,12 +3,17 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - main
       - engineering/phase-07-redis
     paths:
       - .github/workflows/research-release-preflight.yml
       - src/transitflow/arrival_evidence.py
       - src/transitflow/calibration_preflight.py
       - src/transitflow/dashboard.py
+      - src/transitflow/serving.py
+      - compose.yaml
+      - Dockerfile
+      - requirements-*.txt
 permissions:
   contents: read
 jobs:

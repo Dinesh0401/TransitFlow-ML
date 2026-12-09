@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .local_security import MovementBodyLimit,page_policy
 from .dashboard import PAGE
+from .arrival_evidence import evidence
 from pydantic import BaseModel, ConfigDict, Field
 from .events import VehicleEvent
 from .ingestion import Observation
@@ -63,6 +64,9 @@ def create_app():
     @app.get("/v1/proximity-status")
     def proximity_state():
         return JSONResponse(proximity_status(os.environ.get("TRANSITFLOW_SIRI_REPORT")),headers={"Cache-Control":"no-store"})
+    @app.get("/v1/arrival-evidence")
+    def arrival_evidence():
+        return JSONResponse(evidence(),headers={"Cache-Control":"no-store"})
     @app.post("/v1/movement")
     def predict(request:Request):
         try:

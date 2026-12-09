@@ -6,6 +6,7 @@ on:
       - engineering/phase-07-redis
     paths:
       - src/transitflow/transitland_probe.py
+      - src/transitflow/arrival_candidates.py
       - .github/workflows/transitland-access.yml
 permissions:
   contents: read
@@ -32,6 +33,10 @@ jobs:
           python -m transitflow.history --date 2026-10-06 --directory "$RUNNER_TEMP/gps" --route M15 --limit 10000 > /dev/null
           python -m transitflow.gtfs_static --schedule "$RUNNER_TEMP/pinned-manhattan.zip" --sha1 44b9897f35b3b0a4a167f3f53f9ff4e5774e0d01 --archive "$RUNNER_TEMP/gps/2026-10-06.parquet" --route M15 --limit 10000 > historical-schedule-audit.json
           cat historical-schedule-audit.json
+      - name: Audit GPS-derived stop-zone entry brackets
+        run: |
+          python -m transitflow.arrival_candidates --schedule "$RUNNER_TEMP/pinned-manhattan.zip" --archive "$RUNNER_TEMP/gps/2026-10-06.parquet" --limit 10000 > historical-arrival-candidates.json
+          cat historical-arrival-candidates.json
       - name: Remove temporary source data
         if: always()
         run: rm -rf "$RUNNER_TEMP/pinned-manhattan.zip" "$RUNNER_TEMP/gps"
@@ -42,4 +47,5 @@ jobs:
           path: |
             transitland-access-report.json
             historical-schedule-audit.json
+            historical-arrival-candidates.json
           retention-days: 7

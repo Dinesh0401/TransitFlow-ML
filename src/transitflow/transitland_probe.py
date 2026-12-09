@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import Request,build_opener,HTTPRedirectHandler
@@ -30,6 +31,17 @@ def archive_redirect(url):
         raise ValueError("unapproved archive redirect")
     return url
 
+def redirect_diagnostic(location,key,stage):
+    # Host only; never emit the signed URL, path, query or any userinfo.
+    try:
+        p=urlsplit(location or "")
+        host=p.hostname or ""
+        if p.username or p.password or not re.fullmatch(r"[a-z0-9.-]{1,253}",host) or key.casefold() in host.casefold():
+            host="REDACTED_OR_RELATIVE"
+    except ValueError:
+        host="INVALID"
+    return {"redirect_stage":stage,"redirect_host":host}
+
 def get(suffix,key,limit):
     if suffix not in (SHA,SHA+"/download"):raise ValueError("unapproved endpoint")
     try:
@@ -40,6 +52,7 @@ def get(suffix,key,limit):
     except HTTPError as exc:
         code=exc.code
         if suffix==SHA+"/download" and code in (301,302,303,307,308):
+            print(json.dumps(redirect_diagnostic(exc.headers.get("Location"),key,"initial")))
             try:
                 target=archive_redirect(exc.headers.get("Location"))
             except ValueError:
@@ -50,6 +63,8 @@ def get(suffix,key,limit):
                     if len(raw)>limit:raise ValueError("archive exceeds budget")
                     return r.status,raw
             except HTTPError as redirected:
+                if redirected.code in (301,302,303,307,308):
+                    print(json.dumps(redirect_diagnostic(redirected.headers.get("Location"),key,"second")))
                 return redirected.code,b""
             except (URLError,OSError):
                 raise RuntimeError("archive transport failure") from None

@@ -24,3 +24,10 @@ class TransitlandTests(unittest.TestCase):
             self.assertEqual(archive_redirect(url),url)
         for url in ("http://storage.googleapis.com/file","https://storage.googleapis.com.evil.test/x","https://localhost/x","https://user@storage.googleapis.com/x","https://storage.googleapis.com:444/x"):
             with self.assertRaises(ValueError):archive_redirect(url)
+
+    def test_redirect_diagnostic_never_includes_signed_url(self):
+        from transitflow.transitland_probe import redirect_diagnostic
+        d=redirect_diagnostic("https://archive.example.org/path?signature=secret","fixture","initial")
+        self.assertEqual(d,{"redirect_stage":"initial","redirect_host":"archive.example.org"})
+        self.assertEqual(redirect_diagnostic("https://fixture.example.org/a","fixture","initial")["redirect_host"],"REDACTED_OR_RELATIVE")
+        self.assertEqual(redirect_diagnostic("/some/file?key=secret","fixture","initial")["redirect_host"],"REDACTED_OR_RELATIVE")

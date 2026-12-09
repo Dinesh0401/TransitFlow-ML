@@ -51,3 +51,5 @@ See [project status](PROJECT_STATUS.md), [GNN results](docs/GNN_RESULTS.md), and
 
 ## License and dependency scope
 Original code and documentation: [MIT](LICENSE). External datasets, dependencies and artifacts retain their respective terms. The local Docker Python runtime uses [21 hash-locked Linux amd64 CPython 3.11 wheels](locks/runtime-linux-x86_64-py311.txt), verified in [clean install CI](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48226805357). Other platforms, ML/JVM dependencies and base images are not fully locked.
+
+Research dependency locks: [ML](locks/ml-linux-x86_64-py311.txt) and [MLflow tracking](locks/tracking-linux-x86_64-py311.txt). Install the appropriate separate lock in a Linux amd64 CPython 3.11 venv using `python -m pip install --require-hashes --only-binary=:all: -r locks/tracking-linux-x86_64-py311.txt`. [Compatibility and audit evidence](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48229191120).

@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install -r requirements-ingestion.txt -r requirements-tracking.txt
+      - run: python -m pip install --require-hashes --only-binary=:all: -r locks/tracking-linux-x86_64-py311.txt
       - name: Train fixed fault-aware candidate on new dates
         shell: bash
         run: |

@@ -9,3 +9,5 @@ Verified release candidate at 4eba2b7: 159 unit tests (48221704920), desktop/mob
 Owner approved MIT for original code; LICENSE added. Hash-locked 21-package local runtime validated in run 48226805357 and adopted by Docker; rebuild pending. Independent security review, full ML/JVM/OS/image reproducibility, rights verification and PR merges remain pending.
 
 Latest security gate: tracking environment failed 55 advisory records across two packages in 48228388209. Do not merge until remediated or explicitly scoped out with documented review. ML wheel lock passed, and pinned images have new rebuild checks pending. Private deployment guide available; no server account configured.
+
+Release gate at d9c2a4c: six CI workflows passed, including MLflow 3.18.0 compatibility and no known Python audit findings in the tested environments. Tracking lock adoption requires revalidation on the new commit. Fresh completed data after Dec 8 remains unavailable; production promotion stays blocked. Independent review, actual cloud hosting and complete dependency locking outside these profiles are pending.

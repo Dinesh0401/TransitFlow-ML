@@ -3,6 +3,7 @@ from datetime import datetime
 import os
 from .live_status import status as snapshot_status
 from .collector_status import status as collector_status
+from .proximity_status import status as proximity_status
 from typing import Literal
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -59,6 +60,9 @@ def create_app():
     @app.get("/v1/collector-status")
     def collector_state():
         return JSONResponse(collector_status(os.environ.get("TRANSITFLOW_COLLECTOR_REPORT")),headers={"Cache-Control":"no-store"})
+    @app.get("/v1/proximity-status")
+    def proximity_state():
+        return JSONResponse(proximity_status(os.environ.get("TRANSITFLOW_SIRI_REPORT")),headers={"Cache-Control":"no-store"})
     @app.post("/v1/movement")
     def predict(request:Request):
         try:

@@ -82,7 +82,7 @@ def summarize(payload,now,allowed_stops):
         except (KeyError,TypeError,ValueError,AttributeError):
             counts["missing_or_invalid_metadata"]+=1
             counts["invalid_"+stage]+=1
-    return {"mode":"SIRI_PROXIMITY_AUDIT","counts":dict(counts),"verified_arrival_labels":False,
+    return {"mode":"SIRI_PROXIMITY_AUDIT","audited_at_utc":now.isoformat(),"counts":dict(counts),"verified_arrival_labels":False,
             "historical_stop_eta_supported":False,"production_promotion":False}
 
 def main():

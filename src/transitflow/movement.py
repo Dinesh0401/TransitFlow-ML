@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 from .trajectory import distance_m
+from .features import movement_features
+from .ingestion import Observation
 
 NY = ZoneInfo("America/New_York")
 
@@ -19,8 +21,14 @@ class Example:
     target: float
     features: tuple
     persistence: float
+    sequence: tuple = ()
 
-def build_examples(observations, max_rows=100000):
+def build_examples(observations, max_rows=100000, *, delay_seconds=0, drop_percent=0, include_sequence=False):
+    """Stress only the feature stream; retain unmodified archival target lookup."""
+    if type(delay_seconds) is not int or not 0 <= delay_seconds <= 300:
+        raise ValueError("invalid simulated delay")
+    if type(drop_percent) is not int or not 0 <= drop_percent < 100:
+        raise ValueError("invalid simulated drop percentage")
     if not 0 < max_rows <= 100000:
         raise ValueError("invalid row budget")
     groups = defaultdict(list)
@@ -44,7 +52,11 @@ def build_examples(observations, max_rows=100000):
         last_prediction = None
         by_availability = defaultdict(list)
         for o in group:
-            by_availability[o.available_at].append(o)
+            # Deterministic event-ID dropout preserves the treatment of duplicates.
+            if int(o.event.event_id[:8],16)%100 < drop_percent:
+                continue
+            delayed = Observation(o.event, o.available_at+timedelta(seconds=delay_seconds), o.provider_record_id)
+            by_availability[delayed.available_at].append(delayed)
         for asof, batch in sorted(by_availability.items()):
             for o in batch:
                 ts = o.event.observed_at
@@ -58,13 +70,17 @@ def build_examples(observations, max_rows=100000):
                 continue
             current = next(iter(known[current_t].values()))
             previous = next(iter(known[previous_t].values()))
-            age = (asof-current_t).total_seconds()
-            dt = (current_t-previous_t).total_seconds()
-            if not 0 <= age <= 120 or not 0 < dt <= 300:
+            try:
+                features = movement_features(previous,current,asof)
+            except ValueError:
                 continue
-            speed = distance_m(previous.event,current.event)/dt
-            if speed > 35:
-                continue
+            speed,age=features[2:4]
+            sequence=()
+            if include_sequence:
+                from .sequence import history_features
+                sequence=history_features(known,known_times,asof)
+                if sequence is None:
+                    continue
             last_prediction = current_t
             target_i = bisect_left(times,asof+timedelta(seconds=60))
             if target_i == len(times) or times[target_i] > asof+timedelta(seconds=90):
@@ -77,10 +93,7 @@ def build_examples(observations, max_rows=100000):
             displacement = distance_m(current.event,future.event)
             if displacement/horizon > 35:
                 continue
-            local = asof.astimezone(NY)
-            features = (current.event.latitude,current.event.longitude,speed,age,dt,
-                        local.hour+local.minute/60)
-            out.append(Example(asof,future.available_at,displacement,features,speed*(75+age)))
+            out.append(Example(asof,future.available_at,displacement,features,speed*(75+age),sequence))
     return sorted(out,key=lambda x:x.asof)
 
 def temporal_split(examples):

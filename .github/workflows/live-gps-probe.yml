@@ -1,0 +1,38 @@
+name: Authenticated live GPS probe
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-07-redis
+    paths:
+      - .github/workflows/live-gps-probe.yml
+      - src/transitflow/live_probe.py
+      - src/transitflow/mta.py
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-ingestion.txt
+      - name: Fetch and validate one live snapshot
+        env:
+          PYTHONPATH: src
+          MTA_BUS_API_KEY: ${{ secrets.MTA_BUS_API_KEY }}
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m transitflow.live_probe | tee live-probe-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-probe-aggregate
+          path: live-probe-report.json
+          retention-days: 7

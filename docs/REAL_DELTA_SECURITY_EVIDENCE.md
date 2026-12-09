@@ -1,0 +1,5 @@
+# Integration and security evidence — 2026-12-08
+- Real historical Kafka to Delta integration passed: https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48096873109 at 6411bfc. 1000 Bronze rows, 1000 unique Kafka offsets, 1000 Silver rows, zero quarantine. Restart content unchanged. This is a controlled local replay, not production crash recovery.
+- Local security tests passed: https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48097010844 at ff19d45 (90 tests). Browser regression run 48097010937 pending at writing.
+- Latest unit CI: https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48097253488 at 1e454e0: 93 passed. GNN actual historical benchmark run 48097253431 still in progress. Graph is training-only GPS transition cells, not road or GTFS topology. Oct 23–26 reserved, no metrics claimed yet.
+- No production deployment, full security audit or authenticated live GPS. Existing model promotion block unchanged. Nine stacked PRs remain drafts; independent agents/review not available.

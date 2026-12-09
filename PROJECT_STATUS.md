@@ -1,19 +1,19 @@
 # TransitFlow ML — status
-Updated 2026-12-08.
+Updated 2026-12-09.
 
 | Phase | Status | Evidence / blocker |
 |---|---|---|
-| 00 Research and feasibility | PARTIAL | Historical archive and live API verified; GTFS history and upstream terms review pending |
-| 01 Engineering foundation | CI_PASSED | 127 tests at 3d418a9, run 48104691498 |
-| 02 Historical/live ingestion | VALIDATED_LOCAL | Historical and bounded authenticated live collection verified; opt-in collector tested; continuous hosting pending |
-| 03 Streaming/lakehouse | VALIDATED_LOCAL | Real Kafka/Spark/Delta and live-origin Redis integration verified; durable continuous deployment pending |
-| 04 Geospatial labels | BLOCKED | Historical schedule ZIP/stop-label validation pending; current schedule probe run 48105407704 submitted |
+| 00 Research feasibility | PARTIAL | Historical archive and live API verified; historical GTFS version and upstream terms review pending |
+| 01 Foundation | CI_PASSED | 135 unit tests at 907b468 run 48213442390; latest revision CI pending |
+| 02 Ingestion | VALIDATED_LOCAL | Historical and bounded authenticated live collection, opt-in collector verified; continuous hosting pending |
+| 03 Streaming/lakehouse | VALIDATED_LOCAL | Real Kafka/Spark/Delta/Redis integration verified; durable continuous deployment pending |
+| 04 Geospatial labels | PARTIAL_BLOCKED | Current GTFS 21/21 live trip alignment, zero ambiguity run 48105784868; GTFS-RT stop-status absent 28/28 run 48213346660; SIRI proximity alternative submitted; historical labels unverified |
 | 05 Baseline ML | PILOT_VALIDATED | GPS displacement, not stop ETA |
-| 06 Advanced ML | PARTIAL | TCN/GNN verified, sequence LightGBM selected; adaptive and signed width experiments completed; width run 48104691736 failed coverage and two width criteria; candidate blocked; new data needed for next experiment |
-| 07 Features and inference | PARTIAL | Shared features, Redis, offline native inference fixture tested; historical artifact integration run 48105244954 submitted; no production serving |
-| 08 MLOps | PARTIAL | MLflow and artifact integrity verified; durable research registry with guarded rollback tested; retraining plan/CLI and fresh adaptive experiment executed; no automatic production deployment |
-| 09 Product | LOCAL_VERIFIED | Browser tests, collector, Compose web crash recovery passed; permanent hosting pending |
-| 10 Verification | SCOPED_CI_PASSED | pip-audit and Bandit passed at 3d418a9; independent security/research review pending |
-| 11 Portfolio release | DRAFT_READY_FOR_REVIEW | README and evidence updated; nine stacked draft PRs remain unmerged |
+| 06 Advanced ML | RESEARCH_BLOCKED | TCN/GNN verified; multi-day calibration run 48213207846 all width checks passed, pooled coverage failed; new dates after Dec 8 needed |
+| 07 Features/inference | VALIDATED_RESEARCH | Shared features, Redis, historical native candidate inference and blocked selection verified run 48105244954; no live trained serving |
+| 08 MLOps | PARTIAL | MLflow, artifact integrity, durable registry, guarded rollback and transactional fresh-date planner tested; no production retraining/promotion |
+| 09 Product | LOCAL_VERIFIED | Browser, collector, Compose web crash recovery passed; permanent host not provisioned |
+| 10 Verification | SCOPED_CI_PASSED | Latest verified dependency/source audit run 48213442847; independent security/research review pending |
+| 11 Portfolio release | DRAFT_READY_FOR_REVIEW | README/evidence updated; nine stacked draft PRs unmerged |
 
-No independent agents, verified stop ETA, permanent cloud host or production model promotion. Actual profile contributions are not equivalent to branch commits.
+No independent agents, verified stop ETA, permanent cloud host or production model promotion. Fresh-data planner reserves only completed catalog-listed dates after Dec 8, preserves reservations locally; listed dates require eligibility preflight. Branch commits are not equivalent to profile contributions.

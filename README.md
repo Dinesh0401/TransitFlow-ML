@@ -17,8 +17,8 @@ Historical archive / MTA GPS → Kafka → Spark → Delta Lake → Redis → re
 | Sequential ML and TCN | [Fresh chronological benchmark](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48090308354) |
 | Graph model ablation | [Fresh historical GNN experiment](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48102281698) |
 | Local deployment and web recovery | [Compose crash recovery](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48101602588) |
-| Unit and fixture tests | [127 passed at 3d418a9](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48104691498) |
-| Scoped automated security | [Dependency/source checks passed](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48104691412) |
+| Unit and fixture tests | [135 passed at 907b468](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48213442390) |
+| Scoped automated security | [Dependency/source checks passed](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48213442847) |
 
 ## Run locally
 From this development branch, with Docker Compose installed:
@@ -30,7 +30,7 @@ docker compose up -d --build --wait redis web
 Open http://127.0.0.1:8000. Default mode performs no live polling. For optional authenticated local collection, securely export MTA_BUS_API_KEY and run `docker compose --profile live up -d --build`. Never commit keys. See [local deployment instructions](docs/LOCAL_DEPLOYMENT.md).
 
 ## Research boundaries
-The tested target is GPS displacement, not stop ETA. Experiments use chronological single-route historical samples; retrospective eligibility limits generalization. GNN uses observed coarse GPS transition cells, not road or GTFS topology. Validation-selected LightGBM outperformed TCN/GNN in their respective experiments. Production promotion remains blocked; local registry selection is research-only. Fresh adaptive calibration completed: coverage exceeded 90% across all four tested scenarios, but prediction intervals exceeded the 600 m width gate. Signed normalized calibration on subsequent dates also failed quality gates. See [adaptive results](docs/ADAPTIVE_RESULTS.md) and [width results](docs/WIDTH_RESULTS.md). No public cloud service, independent security audit or certified reliability.
+The tested target is GPS displacement, not stop ETA. Experiments use chronological single-route historical samples; retrospective eligibility limits generalization. GNN uses observed coarse GPS transition cells, not road or GTFS topology. Validation-selected LightGBM outperformed TCN/GNN in their respective experiments. Production promotion remains blocked; local registry selection is research-only. Fresh adaptive calibration completed: coverage exceeded 90% across all four tested scenarios, but prediction intervals exceeded the 600 m width gate. Signed normalized calibration on subsequent dates also failed quality gates. The subsequent multi-day study passed all width gates but missed pooled coverage thresholds; see [multi-day results](docs/MULTIDAY_CALIBRATION_RESULTS.md). Current GTFS trip/service-date alignment is verified; GTFS-RT stop-status metadata was absent in the observed snapshots. See [adaptive results](docs/ADAPTIVE_RESULTS.md) and [width results](docs/WIDTH_RESULTS.md). No public cloud service, independent security audit or certified reliability.
 
 ## Data
 - [MTA developer resources](https://api.mta.info/)

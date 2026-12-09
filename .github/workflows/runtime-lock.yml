@@ -1,0 +1,49 @@
+name: Reproducible local runtime lock
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, engineering/phase-07-redis]
+    paths:
+      - scripts/lock_runtime.py
+      - .github/workflows/runtime-lock.yml
+      - requirements-*.txt
+      - locks/**
+permissions:
+  contents: read
+jobs:
+  lock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Resolve platform-specific wheel hashes
+        run: |
+          mkdir -p lock-evidence
+          if test -f locks/runtime-linux-x86_64-py311.txt; then
+            cp locks/runtime-linux-x86_64-py311.txt lock-evidence/runtime.txt
+          else
+            python -m pip install --dry-run --ignore-installed --only-binary=:all: --index-url https://pypi.org/simple --report "$RUNNER_TEMP/resolution.json" -r requirements-ingestion.txt -r requirements-serving.txt -r requirements-redis.txt
+            python scripts/lock_runtime.py "$RUNNER_TEMP/resolution.json" lock-evidence/runtime.txt
+          fi
+          cat lock-evidence/runtime.txt
+      - name: Reinstall and validate exact wheels in clean environment
+        run: |
+          python -m venv "$RUNNER_TEMP/locked-env"
+          "$RUNNER_TEMP/locked-env/bin/python" -m pip install --require-hashes --only-binary=:all: -r lock-evidence/runtime.txt
+          "$RUNNER_TEMP/locked-env/bin/python" -m pip check
+          PYTHONPATH=src "$RUNNER_TEMP/locked-env/bin/python" -m unittest discover -s tests -v
+      - name: Audit resolved locked package versions
+        run: |
+          python -m pip install pip-audit
+          pip-audit -r lock-evidence/runtime.txt --require-hashes --format json --output lock-evidence/dependency-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verified-runtime-lock
+          path: lock-evidence/
+          retention-days: 7

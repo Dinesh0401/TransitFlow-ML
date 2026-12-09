@@ -1,0 +1,26 @@
+name: Authenticated collector container recovery
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-07-redis
+    paths:
+      - tests/compose_live_recovery.sh
+      - .github/workflows/compose-live-recovery.yml
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify actual authenticated collector recovery
+        env:
+          MTA_BUS_API_KEY: ${{ secrets.MTA_BUS_API_KEY }}
+        run: bash tests/compose_live_recovery.sh
+      - name: Remove ephemeral stack
+        if: always()
+        run: docker compose --profile live down -v --remove-orphans

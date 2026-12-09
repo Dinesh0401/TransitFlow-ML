@@ -1,0 +1,63 @@
+name: Real archive Kafka Spark integration
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-03-streaming
+    paths:
+      - .github/workflows/kafka-history-smoke.yml
+      - src/transitflow/kafka_replay.py
+      - src/transitflow/streaming.py
+      - tests/kafka_lake_audit.py
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: src
+      SPARK_LOCAL_IP: "127.0.0.1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: python -m pip install -r requirements-ingestion.txt -r requirements-streaming.txt
+      - name: Start isolated Kafka broker and create topic
+        run: |
+          set -euo pipefail
+          docker run -d --name transitflow-kafka -p 127.0.0.1:9092:9092 apache/kafka:3.9.1
+          for i in $(seq 1 30); do
+            if docker exec transitflow-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list; then
+              break
+            fi
+            sleep 2
+          done
+          docker exec transitflow-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic transitflow.observations --partitions 2 --replication-factor 1
+      - name: Acquire public history and replay 1000 observations
+        run: |
+          python -m transitflow.history --date 2026-10-06 --route M15 --limit 1000
+          python -m transitflow.kafka_replay data/historical/2026-10-06.parquet --route M15 --limit 1000
+      - name: Process Kafka stream through Spark
+        env:
+          PYSPARK_SUBMIT_ARGS: "--master local[2] --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.6 pyspark-shell"
+        run: |
+          python -m transitflow.streaming --root data/lake --brokers localhost:9092
+          python tests/kafka_lake_audit.py --root data/lake --expected 1000 --report first-audit.json
+          python -m transitflow.streaming --root data/lake --brokers localhost:9092
+          python tests/kafka_lake_audit.py --root data/lake --expected 1000 --report restart-audit.json --compare first-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kafka-lake-audit
+          path: |
+            first-audit.json
+            restart-audit.json
+          retention-days: 7
+      - name: Remove temporary broker
+        if: always()
+        run: docker rm -f transitflow-kafka || true

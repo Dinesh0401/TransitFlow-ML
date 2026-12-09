@@ -1,0 +1,32 @@
+name: Redis replay feature store
+on:
+  push:
+    branches:
+      - engineering/phase-07-redis
+    paths:
+      - src/transitflow/feature_store.py
+      - tests/redis_smoke.py
+      - requirements-redis.txt
+      - .github/workflows/redis-smoke.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  redis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 127.0.0.1:6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-redis.txt
+      - run: python tests/redis_smoke.py

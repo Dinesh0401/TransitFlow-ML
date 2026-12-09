@@ -1,0 +1,42 @@
+name: Historical fault-aware candidate reproduction
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      PYTHONPATH: src
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install verified tracking lock
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r locks/tracking-linux-x86_64-py311.txt
+      - name: Reproduce fixed historical candidate (not fresh evaluation)
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m transitflow.fault_aware --model-output data/candidate.txt | tee fault-aware-report.json
+      - name: Record eligibility decision
+        run: python -m transitflow.audit_candidate fault-aware-report.json --output decision.json
+      - name: Track and register research candidate
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m transitflow.tracking fault-aware-report.json data/candidate.txt --tracking-uri sqlite:///data/mlflow.db --git-sha "$GITHUB_SHA" | tee tracking-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fault-aware-evidence
+          path: |
+            fault-aware-report.json
+            tracking-report.json
+            decision.json
+          retention-days: 7

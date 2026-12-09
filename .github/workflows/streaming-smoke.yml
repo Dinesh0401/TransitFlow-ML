@@ -1,0 +1,38 @@
+name: Spark streaming integration
+on:
+  push:
+    branches:
+      - engineering/phase-03-streaming
+    paths:
+      - src/transitflow/streaming.py
+      - tests/streaming_smoke.py
+      - requirements-streaming.txt
+      - .github/workflows/streaming-smoke.yml
+  pull_request:
+    paths:
+      - src/transitflow/streaming.py
+      - tests/streaming_smoke.py
+      - requirements-streaming.txt
+      - .github/workflows/streaming-smoke.yml
+permissions:
+  contents: read
+jobs:
+  spark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: python -m pip install -r requirements-streaming.txt
+      - name: Verify file stream, quarantine, deduplication and checkpoint restart
+        env:
+          PYTHONPATH: src
+          PYSPARK_SUBMIT_ARGS: "--master local[2] pyspark-shell"
+          SPARK_LOCAL_IP: "127.0.0.1"
+        run: python tests/streaming_smoke.py

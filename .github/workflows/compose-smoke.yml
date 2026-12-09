@@ -1,0 +1,27 @@
+name: Local Compose deployment recovery
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-07-redis
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - compose.yaml
+      - tests/compose_smoke.sh
+      - .github/workflows/compose-smoke.yml
+      - src/transitflow/collector.py
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash tests/compose_smoke.sh
+      - name: Remove ephemeral local stack
+        if: always()
+        run: docker compose down -v --remove-orphans

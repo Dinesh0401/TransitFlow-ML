@@ -1,0 +1,36 @@
+name: Multi-day movement validation
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-06-validation
+    paths:
+      - src/transitflow/multiday.py
+      - requirements-ml.txt
+      - .github/workflows/multiday-benchmark.yml
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: src
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-ingestion.txt -r requirements-ml.txt
+      - name: Train and evaluate predeclared chronological splits
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m transitflow.multiday --limit 10000 | tee multiday-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: multiday-evaluation-report
+          path: multiday-report.json
+          retention-days: 7

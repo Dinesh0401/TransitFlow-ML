@@ -58,11 +58,14 @@ class AcquisitionTests(unittest.TestCase):
         v.vehicle.id = "v"
         v.trip.route_id = "M15"
         v.trip.trip_id = "t"
+        v.trip.start_date = "20261006"
         v.position.latitude = 40.5
         v.position.longitude = -73.5
         result = list(decode_gtfs(feed.SerializeToString(), UTC + timedelta(seconds=5), "M15"))
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0].event.observed_at, UTC)
+        self.assertEqual(result[0].service_start_date,'20261006')
+        self.assertNotIn('service_start_date',result[0].record('REPLAY'))
         self.assertEqual(list(decode_gtfs(feed.SerializeToString(), UTC, "B1")), [])
         v.ClearField("timestamp")
         self.assertEqual(list(decode_gtfs(feed.SerializeToString(), UTC)), [])

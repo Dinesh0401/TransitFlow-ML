@@ -1,0 +1,40 @@
+name: Fresh historical TCN benchmark
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-07-redis
+    paths:
+      - src/transitflow/tcn_benchmark.py
+      - src/transitflow/sequence.py
+      - src/transitflow/movement.py
+      - src/transitflow/ingestion.py
+      - .github/workflows/tcn-benchmark.yml
+permissions:
+  contents: read
+jobs:
+  tcn:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: src
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-ingestion.txt -r requirements-ml.txt
+      - run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Run matched-cohort sequence benchmark
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m transitflow.tcn_benchmark | tee tcn-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tcn-benchmark-report
+          path: tcn-report.json
+          retention-days: 7

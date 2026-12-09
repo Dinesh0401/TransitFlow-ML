@@ -1,0 +1,56 @@
+name: Private host readiness and fresh-data preflight
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, engineering/post-release-readiness]
+    paths:
+      - compose.private.yaml
+      - compose.yaml
+      - Dockerfile
+      - .github/workflows/private-host-readiness.yml
+      - src/transitflow/private_arrival_export.py
+      - src/transitflow/arrival_candidates.py
+      - tests/test_private_arrival_export.py
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate private configuration and boot replay-only
+        run: |
+          docker compose -f compose.yaml -f compose.private.yaml config --format json > /tmp/private-compose.json
+          python - <<'PY'
+          import json
+          c=json.load(open('/tmp/private-compose.json'))
+          w=c['services']['web']
+          r=c['services']['redis']
+          assert w['restart']==r['restart']=='unless-stopped'
+          assert w['ports'][0]['host_ip']=='127.0.0.1'
+          assert not r.get('ports')
+          assert w['read_only'] and 'ALL' in w['cap_drop']
+          assert w['logging']['options']['max-size']=='10m'
+          PY
+          docker compose -f compose.yaml -f compose.private.yaml up -d --build --wait redis web
+      - name: Verify running services and research scope
+        run: |
+          curl --fail --silent http://127.0.0.1:8000/health > /tmp/private-health.json
+          python - <<'PY'
+          import json
+          h=json.load(open('/tmp/private-health.json'))
+          assert not h['trained_model_loaded'] and not h['stop_eta_supported']
+          PY
+          for service in redis web; do
+            id="$(docker compose -f compose.yaml -f compose.private.yaml ps -q "$service")"
+            test "$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$id")" = unless-stopped
+          done
+          echo 'PASS private replay-only host configuration (ephemeral CI, no cloud host)'
+      - name: Read current completed catalog dates
+        run: PYTHONPATH=src python -m transitflow.calibration_preflight
+      - name: Clean up
+        if: always()
+        run: docker compose -f compose.yaml -f compose.private.yaml down -v

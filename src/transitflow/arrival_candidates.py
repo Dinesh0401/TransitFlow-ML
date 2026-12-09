@@ -16,7 +16,7 @@ def unique_day(event, start, end, service, active):
     matches=[d for d in (day,day-timedelta(days=1)) if start<=d<=end and service in active(d)]
     return matches[0] if len(matches)==1 else None
 
-def candidates(segments,index,active,radius=30):
+def candidates(segments,index,active,radius=30,*,private_rows=None):
     """Require outside-to-inside transition, unique nearby scheduled stop and
     same uniquely active service date. Reject repeat visits and ambiguous stops.
     Brackets describe observed proximity, not physical door-opening timestamps.
@@ -57,17 +57,21 @@ def candidates(segments,index,active,radius=30):
              "width_seconds":seg.elapsed_seconds})
         counts["entry_candidates"]+=1
     accepted=[]
-    for visits in entries.values():
+    for key,visits in entries.items():
         if len(visits)!=1:
             counts["repeat_entry_rejected"]+=len(visits);continue
         accepted.append(visits[0])
+        if private_rows is not None:
+            source,vehicle,trip,day,seq,stop=key
+            private_rows.append({"source":source,"vehicle_id":vehicle,"trip_id":trip,"service_date":day.isoformat(),
+                "stop_sequence":seq,"stop_id":stop,"lower_utc":visits[0]["lower"].isoformat(),"upper_utc":visits[0]["upper"].isoformat()})
     widths=[v["width_seconds"] for v in accepted]
     return {"radius_m":radius,"counts":dict(counts),"candidate_brackets":len(widths),
             "median_bracket_seconds":median(widths) if widths else None,
             "max_bracket_seconds":max(widths) if widths else None,
             "distinct_vehicle_trip_stop_candidates":len(accepted)}
 
-def run(schedule,archive,limit=10000):
+def run(schedule,archive,limit=10000,*,private_rows=None):
     provenance=audit(schedule,SHA,"M15",[])
     index=read_index(schedule,"M15")
     clock={}
@@ -77,7 +81,7 @@ def run(schedule,archive,limit=10000):
         def active(day):
             if day not in cache:cache[day]=active_services(z,day)
             return cache[day]
-        reports=[candidates(segments,index,active,radius) for radius in (20,30,40)]
+        reports=[candidates(segments,index,active,radius,private_rows=private_rows if radius==30 else None) for radius in (20,30,40)]
     return {"mode":"HISTORICAL_GPS_STOP_ZONE_ENTRY_RESEARCH","schedule_sha1":provenance["schedule_sha1"],
             "route":"M15","clock_audit":clock,"trajectory_quality":quality,
             "radius_sensitivity":reports,"primary_radius_m":30,
@@ -90,8 +94,15 @@ def main():
     p.add_argument("--schedule",required=True)
     p.add_argument("--archive",required=True)
     p.add_argument("--limit",type=int,default=10000)
+    p.add_argument("--private-export",metavar="RUN_NAME",help="Explicitly export local private 30 m brackets and coordinator mapping; never upload")
     a=p.parse_args()
     if not 0<a.limit<=100000:p.error("invalid limit")
-    print(json.dumps(run(a.schedule,a.archive,a.limit),indent=2))
+    rows=[] if a.private_export else None
+    report=run(a.schedule,a.archive,a.limit,private_rows=rows)
+    if rows is not None:
+        from .private_arrival_export import export
+        export(rows,a.private_export)
+        report["private_export_created"]=True
+    print(json.dumps(report,indent=2))
 if __name__=="__main__":
     main()

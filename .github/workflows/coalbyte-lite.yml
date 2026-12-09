@@ -23,16 +23,18 @@ jobs:
           python-version: "3.11"
       - name: Install exact lightweight profile
         run: |
-          python -m pip install --require-hashes --only-binary=:all: -r locks/coalbyte-linux-x86_64-py311.txt
-          python -m pip check
+          python -m venv /tmp/coalbyte-env
+          /tmp/coalbyte-env/bin/python -m pip install --require-hashes --only-binary=:all: -r locks/coalbyte-linux-x86_64-py311.txt
+          /tmp/coalbyte-env/bin/python -m pip check
       - name: Install test client from existing verified runtime lock
-        run: python -m pip install --require-hashes --only-binary=:all: -r locks/runtime-linux-x86_64-py311.txt
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r locks/runtime-linux-x86_64-py311.txt
       - name: Verify private status and aggregate retention
         run: PYTHONPATH=src python -m unittest discover -s tests -p test_cloud_lite.py -v
       - name: Boot on assigned port and inspect actual server
         run: |
           set -euo pipefail
-          PYTHONPATH=src PORT=27086 python -m transitflow.cloud_lite > /tmp/cloud-lite.log 2>&1 &
+          PYTHONPATH=src PORT=27086 /tmp/coalbyte-env/bin/python -m transitflow.cloud_lite > /tmp/cloud-lite.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           for i in $(seq 1 20); do

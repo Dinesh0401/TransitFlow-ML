@@ -1,15 +1,6 @@
-name: Fault-aware training and MLflow registry
+name: Historical fault-aware candidate reproduction
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - engineering/phase-08-09-tracking
-    paths:
-      - src/transitflow/fault_aware.py
-      - src/transitflow/tracking.py
-      - src/transitflow/artifact_contract.py
-      - requirements-tracking.txt
-      - .github/workflows/fault-aware-tracking.yml
 permissions:
   contents: read
 jobs:
@@ -25,8 +16,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install -r requirements-ingestion.txt -r requirements-tracking.txt
-      - name: Train fixed fault-aware candidate on new dates
+      - name: Install verified tracking lock
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r locks/tracking-linux-x86_64-py311.txt
+      - name: Reproduce fixed historical candidate (not fresh evaluation)
         shell: bash
         run: |
           set -o pipefail

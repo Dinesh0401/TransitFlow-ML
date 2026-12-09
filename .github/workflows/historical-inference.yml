@@ -1,0 +1,40 @@
+name: Historical artifact and durable registry integration
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-07-redis
+    paths:
+      - tests/historical_candidate_smoke.py
+      - .github/workflows/historical-inference.yml
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      PYTHONPATH: src
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-ingestion.txt -r requirements-ml.txt
+      - name: Reproduce previously evaluated historical candidate (not new holdout)
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m transitflow.fault_aware --model-output data/candidate.txt | tee fault-aware-report.json
+      - name: Test real archived GPS input and blocked candidate registry
+        run: python tests/historical_candidate_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: historical-artifact-evidence
+          path: historical-inference-evidence.json
+          retention-days: 7

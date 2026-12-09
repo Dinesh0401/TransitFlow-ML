@@ -61,5 +61,5 @@ def decide(report:Mapping,policy=Policy()):
             "failed_checks":failures,"research_candidate_eligible":not failures,
             "decision":"RESEARCH_ELIGIBLE" if not failures else "BLOCKED",
             "production_promotion":False,"live_serving":False,
-            "production_blockers":["no verified stop ETA labels","no authenticated live feed",
+            "production_blockers":["no verified stop ETA labels","no continuously validated live model service",
                                    "no independent review","no production deployment validation"] }

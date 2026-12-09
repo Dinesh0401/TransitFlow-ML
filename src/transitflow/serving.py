@@ -1,9 +1,17 @@
 """Explicitly non-live movement replay endpoint; no untrusted model loading."""
 from datetime import datetime
+import os
+from .live_status import status as snapshot_status
+from .collector_status import status as collector_status
+from .proximity_status import status as proximity_status
 from typing import Literal
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.exceptions import RequestValidationError
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from .local_security import MovementBodyLimit,page_policy
 from .dashboard import PAGE
+from .arrival_evidence import evidence
 from pydantic import BaseModel, ConfigDict, Field
 from .events import VehicleEvent
 from .ingestion import Observation
@@ -33,14 +41,32 @@ class Request(BaseModel):
 
 def create_app():
     app=FastAPI(title="TransitFlow movement replay",version="0.1.0")
+    app.add_middleware(MovementBodyLimit)
+    app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","[::1]","testserver"])
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request,exc):
+        return JSONResponse({"detail":"invalid request contract"},status_code=422,headers={"Cache-Control":"no-store"})
     @app.get("/",response_class=HTMLResponse,include_in_schema=False)
     def dashboard():
         return HTMLResponse(PAGE,headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff",
-            "Referrer-Policy":"no-referrer","X-Frame-Options":"DENY"})
+            "Referrer-Policy":"no-referrer","X-Frame-Options":"DENY",
+            "Content-Security-Policy":page_policy(PAGE),"Permissions-Policy":"camera=(), microphone=(), geolocation=()"})
     @app.get("/health")
     def health():
         return {"status":"ok","mode":"REPLAY_ONLY","model":"constant_speed_baseline",
                 "trained_model_loaded":False,"stop_eta_supported":False}
+    @app.get("/v1/live-status")
+    def live_status():
+        return JSONResponse(snapshot_status(os.environ.get("TRANSITFLOW_LIVE_REPORT")),headers={"Cache-Control":"no-store"})
+    @app.get("/v1/collector-status")
+    def collector_state():
+        return JSONResponse(collector_status(os.environ.get("TRANSITFLOW_COLLECTOR_REPORT")),headers={"Cache-Control":"no-store"})
+    @app.get("/v1/proximity-status")
+    def proximity_state():
+        return JSONResponse(proximity_status(os.environ.get("TRANSITFLOW_SIRI_REPORT")),headers={"Cache-Control":"no-store"})
+    @app.get("/v1/arrival-evidence")
+    def arrival_evidence():
+        return JSONResponse(evidence(),headers={"Cache-Control":"no-store"})
     @app.post("/v1/movement")
     def predict(request:Request):
         try:

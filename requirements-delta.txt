@@ -1,0 +1,2 @@
+-r requirements-streaming.txt
+delta-spark==3.3.2

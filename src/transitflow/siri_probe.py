@@ -43,6 +43,7 @@ def summarize(payload,now,allowed_stops):
     counts=Counter()
     for row in activities:
         counts["activities"]+=1
+        stage="journey"
         try:
             j=row["MonitoredVehicleJourney"]
             if j.get("LineRef")!=LINE or j.get("Monitored") is not True:
@@ -51,14 +52,19 @@ def summarize(payload,now,allowed_stops):
             flags=flags if isinstance(flags,list) else [flags]
             if any(flag in {"layover","spooking","prevTrip"} for flag in flags):
                 counts["excluded_progress_status"]+=1;continue
+            stage="recorded_at"
             age=(now-timestamp(row["RecordedAtTime"])).total_seconds()
             if not 0<=age<=120:
                 counts["stale_or_future"]+=1;continue
+            stage="monitored_call"
             call=j["MonitoredCall"]
+            stage="stop_ref"
             ref=call["StopPointRef"]
             if not isinstance(ref,str) or not ref.startswith("MTA_") or ref.removeprefix("MTA_") not in allowed_stops:
                 counts["stop_not_on_route"]+=1;continue
+            stage="distance_extension"
             dist=call["Extensions"]["Distances"]
+            stage="distance_value"
             meters=dist["DistanceFromCall"]
             if isinstance(meters,bool) or not isinstance(meters,(float,int)) or not math.isfinite(meters) or meters<0:
                 raise ValueError("invalid distance")
@@ -67,6 +73,7 @@ def summarize(payload,now,allowed_stops):
                 counts["provider_at_stop_proximity"]+=1
         except (KeyError,TypeError,ValueError,AttributeError):
             counts["missing_or_invalid_metadata"]+=1
+            counts["invalid_"+stage]+=1
     return {"mode":"SIRI_PROXIMITY_AUDIT","counts":dict(counts),"verified_arrival_labels":False,
             "historical_stop_eta_supported":False,"production_promotion":False}
 

@@ -1,0 +1,1 @@
+# CoalByte generic egg: app.py manages the isolated, hash-locked runtime.

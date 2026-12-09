@@ -11,6 +11,9 @@ class Observation:
     provider_record_id: str | None = None
     # Transient GTFS-RT audit metadata; not part of persisted event identity.
     service_start_date: str | None = None
+    stop_id: str | None = None
+    stop_sequence: int | None = None
+    stop_status: str | None = None
 
     def __post_init__(self):
         if self.available_at.utcoffset() is None:
@@ -125,4 +128,7 @@ def decode_gtfs(payload: bytes, received_at: datetime, route=None):
             route_id=v.trip.route_id, observed_at=datetime.fromtimestamp(v.timestamp, timezone.utc),
             latitude=v.position.latitude, longitude=v.position.longitude, trip_id=v.trip.trip_id or None)
         yield Observation(event, received_at, entity.id,
-                          v.trip.start_date if v.trip.HasField('start_date') else None)
+                          v.trip.start_date if v.trip.HasField('start_date') else None,
+                          v.stop_id if v.HasField('stop_id') else None,
+                          v.current_stop_sequence if v.HasField('current_stop_sequence') else None,
+                          pb.VehiclePosition.VehicleStopStatus.Name(v.current_status) if v.HasField('current_status') else None)

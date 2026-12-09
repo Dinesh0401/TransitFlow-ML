@@ -1,0 +1,69 @@
+name: CoalByte generic app startup compatibility
+on:
+  push:
+    branches: [engineering/coalbyte-lightweight]
+    paths:
+      - app.py
+      - requirements.txt
+      - locks/coalbyte-*
+      - .github/workflows/coalbyte-egg.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: '3.11'
+            suffix: '311'
+          - python: '3.12'
+            suffix: '312'
+          - python: '3.13'
+            suffix: '313'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Resolve same pinned package versions for this Python ABI when lock absent
+        env:
+          SUFFIX: ${{ matrix.suffix }}
+        run: |
+          set -euo pipefail
+          lock="locks/coalbyte-linux-x86_64-py${SUFFIX}.txt"
+          if ! test -f "$lock"; then
+            sed -e '/^#/d' -e 's/ --hash=.*//' locks/coalbyte-linux-x86_64-py311.txt > /tmp/pins.txt
+            python -m pip install --dry-run --ignore-installed --only-binary=:all: --index-url https://pypi.org/simple --report /tmp/wheels.json -r /tmp/pins.txt
+            python scripts/lock_runtime.py /tmp/wheels.json "$lock"
+            sed -i "1c# Linux x86_64 CPython ${{ matrix.python }}; resolved PyPI wheels only" "$lock"
+          fi
+          cat "$lock"
+      - name: Test actual generic app entry point
+        run: |
+          set -euo pipefail
+          PORT=27086 python app.py >/tmp/egg.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; tail -25 /tmp/egg.log' EXIT
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:27086/health > /tmp/egg-health.json; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then exit 1; fi
+            sleep 1
+          done
+          python - <<'PY'
+          import json
+          h=json.load(open('/tmp/egg-health.json'))
+          assert h['mode']=='CLOUD_RESEARCH_LITE' and not h['stop_eta_supported']
+          PY
+          echo 'PASS generic app bootstrap'
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: coalbyte-lock-py${{ matrix.suffix }}
+          path: locks/coalbyte-linux-x86_64-py${{ matrix.suffix }}.txt
+          retention-days: 7

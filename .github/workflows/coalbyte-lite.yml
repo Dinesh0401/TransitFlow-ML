@@ -1,0 +1,54 @@
+name: Lightweight cloud deployment verification
+on:
+  push:
+    branches: [engineering/coalbyte-lightweight, main]
+    paths:
+      - src/transitflow/cloud_lite.py
+      - tests/test_cloud_lite.py
+      - locks/coalbyte-linux-x86_64-py311.txt
+      - .github/workflows/coalbyte-lite.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install exact lightweight profile
+        run: |
+          python -m venv /tmp/coalbyte-env
+          /tmp/coalbyte-env/bin/python -m pip install --require-hashes --only-binary=:all: -r locks/coalbyte-linux-x86_64-py311.txt
+          /tmp/coalbyte-env/bin/python -m pip check
+      - name: Install test client from existing verified runtime lock
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r locks/runtime-linux-x86_64-py311.txt
+      - name: Verify private status and aggregate retention
+        run: PYTHONPATH=src python -m unittest discover -s tests -p test_cloud_lite.py -v
+      - name: Boot on assigned port and inspect actual server
+        run: |
+          set -euo pipefail
+          PYTHONPATH=src PORT=27086 /tmp/coalbyte-env/bin/python -m transitflow.cloud_lite > /tmp/cloud-lite.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:27086/health > /tmp/health.json; then break; fi
+            sleep 1
+          done
+          python - <<'PY'
+          import json
+          h=json.load(open('/tmp/health.json'))
+          assert h['mode']=='CLOUD_RESEARCH_LITE' and not h['stop_eta_supported']
+          PY
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:27086/v1/private/status)" = 404
+          ps -o rss= -p "$pid" | awk '{print "RSS KiB:",$1; if ($1>262144) exit 1}'
+      - name: Audit lightweight profile
+        run: |
+          python -m pip install pip-audit
+          pip-audit -r locks/coalbyte-linux-x86_64-py311.txt --require-hashes

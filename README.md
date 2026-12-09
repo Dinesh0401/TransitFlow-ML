@@ -17,8 +17,11 @@ Historical archive / MTA GPS → Kafka → Spark → Delta Lake → Redis → re
 | Sequential ML and TCN | [Fresh chronological benchmark](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48090308354) |
 | Graph model ablation | [Fresh historical GNN experiment](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48102281698) |
 | Local deployment and web recovery | [Compose crash recovery](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48101602588) |
-| Unit and fixture tests | [135 passed at 907b468](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48213442390) |
+| Unit and fixture tests | [152 passed at 3af9a55](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48220669021) |
 | Scoped automated security | [Dependency/source checks passed](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48213442847) |
+
+| Pinned historical GTFS and GPS alignment | [Authenticated ZIP; 5,371/10,000 unique active trip candidates](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48220281825) |
+| GPS stop-zone entry research | [765 candidates at 30 m; median bracket 30 s](https://github.com/Dinesh0401/TransitFlow-ML/actions/runs/48220668872) |
 
 ## Run locally
 From this development branch, with Docker Compose installed:
@@ -33,6 +36,7 @@ Open http://127.0.0.1:8000. Default mode performs no live polling. For optional 
 The tested target is GPS displacement, not stop ETA. Experiments use chronological single-route historical samples; retrospective eligibility limits generalization. GNN uses observed coarse GPS transition cells, not road or GTFS topology. Validation-selected LightGBM outperformed TCN/GNN in their respective experiments. Production promotion remains blocked; local registry selection is research-only. Fresh adaptive calibration completed: coverage exceeded 90% across all four tested scenarios, but prediction intervals exceeded the 600 m width gate. Signed normalized calibration on subsequent dates also failed quality gates. The subsequent multi-day study passed all width gates but missed pooled coverage thresholds; see [multi-day results](docs/MULTIDAY_CALIBRATION_RESULTS.md). Current GTFS trip/service-date alignment is verified; GTFS-RT stop-status metadata was absent in the observed snapshots. See [adaptive results](docs/ADAPTIVE_RESULTS.md) and [width results](docs/WIDTH_RESULTS.md). No public cloud service, independent security audit or certified reliability.
 
 ## Data
+- [Transitland historical schedules](https://www.transit.land/) ([data terms](https://www.transit.land/terms)) — authenticated Academic access, pinned archive verified. Stop-zone entries are inferred proximity, not actual arrival labels.
 - [MTA developer resources](https://api.mta.info/)
 - [MTA Bus Time developer guide](https://bustime-classic.mta.info/wiki/Developers/Index)
 - [TransitLab historical positions](https://docs.transitlab.nyc/datasets/bus-vehicle-positions/)

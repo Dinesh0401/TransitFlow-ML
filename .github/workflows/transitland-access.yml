@@ -7,13 +7,14 @@ on:
     paths:
       - src/transitflow/transitland_probe.py
       - src/transitflow/arrival_candidates.py
+      - src/transitflow/arrival_multiday.py
       - .github/workflows/transitland-access.yml
 permissions:
   contents: read
 jobs:
   access:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     env:
       PYTHONPATH: src
     steps:
@@ -37,6 +38,10 @@ jobs:
         run: |
           python -m transitflow.arrival_candidates --schedule "$RUNNER_TEMP/pinned-manhattan.zip" --archive "$RUNNER_TEMP/gps/2026-10-06.parquet" --limit 10000 > historical-arrival-candidates.json
           cat historical-arrival-candidates.json
+      - name: Fixed three-day development sensitivity audit
+        run: |
+          python -m transitflow.arrival_multiday --schedule "$RUNNER_TEMP/pinned-manhattan.zip" --directory "$RUNNER_TEMP/gps" > historical-arrival-multiday.json
+          cat historical-arrival-multiday.json
       - name: Remove temporary source data
         if: always()
         run: rm -rf "$RUNNER_TEMP/pinned-manhattan.zip" "$RUNNER_TEMP/gps"
@@ -48,4 +53,5 @@ jobs:
             transitland-access-report.json
             historical-schedule-audit.json
             historical-arrival-candidates.json
+            historical-arrival-multiday.json
           retention-days: 7

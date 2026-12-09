@@ -8,3 +8,12 @@ __pycache__/
 data/
 artifacts/
 *.parquet
+
+# Private source data, reference observations and generated reports
+*.zip
+private/
+private-*.json
+*-report.json
+*-audit.json
+*-evidence.json
+*-preflight.json

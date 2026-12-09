@@ -1,0 +1,5 @@
+# Schedule-independent ML pilot
+Historical GTFS archive entitlement is a blocker for the actual stop ETA task. Transitland's documentation states historic REST downloads require Professional, Enterprise or complimentary Hobbyist/Academic access, subject to redistribution permission: https://www.transit.land/documentation/concepts/static-gtfs-feed-versions/
+Do not bypass this requirement or substitute newer GTFS for the October 6 sample.
+
+Independent pilot: predict displacement (metres) between the latest known GPS position and the first observation 60–90 seconds after prediction time. Features use only events available by prediction time. Baselines: train median and constant speed; candidate: fixed HistGradientBoostingRegressor. Chronological 60/20/20 split with label availability purge. Selection of eligible targets is retrospective and may bias the sample; varying horizons, single route/day and recurring vehicles limit generalization. The model is not a stop ETA model. No model promotion, no production metrics. Workflow acquires the real historical partition and measures MAE/RMSE; results pending. No synthetic training fallback.

@@ -1,0 +1,55 @@
+name: Fresh adaptive uncertainty research
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-07-redis
+    paths:
+      - src/transitflow/adaptive_calibration.py
+      - .github/workflows/adaptive-research.yml
+permissions:
+  contents: read
+jobs:
+  adaptive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      PYTHONPATH: src
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-ingestion.txt -r requirements-ml.txt
+      - name: Select earliest four catalog-listed fresh days before reading examples
+        run: |
+          python - <<'PY'
+          import json
+          from datetime import date
+          from pathlib import Path
+          from transitflow.history import catalog
+          from transitflow.research_dates import select_days
+          from transitflow.retrain import plan
+          days=select_days(catalog(),date(2026,11,16),date(2026,12,7))
+          proposal=plan(days,reason="predeclared freshness-stratified calibration")
+          Path("adaptive-plan.json").write_text(json.dumps(proposal,indent=2))
+          print(json.dumps(proposal))
+          PY
+      - name: Train and evaluate fresh candidate
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m transitflow.fault_aware --research-plan adaptive-plan.json --adaptive --directory data/adaptive --model-output data/adaptive.txt | tee adaptive-report.json
+      - name: Apply unchanged research eligibility gate
+        run: python -m transitflow.audit_candidate adaptive-report.json --output adaptive-decision.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adaptive-evidence
+          path: |
+            adaptive-plan.json
+            adaptive-report.json
+            adaptive-decision.json
+          retention-days: 7

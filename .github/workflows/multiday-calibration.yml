@@ -1,0 +1,36 @@
+name: Fresh multi-day calibration robustness
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-07-redis
+    paths:
+      - src/transitflow/multiday_calibration.py
+      - .github/workflows/multiday-calibration.yml
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PYTHONPATH: src
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-ingestion.txt -r requirements-ml.txt
+      - run: python -m transitflow.multiday_calibration
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: multiday-calibration-evidence
+          path: |
+            multiday-preflight.json
+            multiday-calibration-report.json
+          retention-days: 7

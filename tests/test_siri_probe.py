@@ -17,3 +17,17 @@ class SiriTests(unittest.TestCase):
     def test_invalid_values(self):
         r=summarize(feed([row(-1),row(float("nan")),row(True)]),T,{"a"})
         self.assertEqual(r["counts"]["missing_or_invalid_metadata"],3)
+
+    def test_direct_distance_contract(self):
+        a=row()
+        a["MonitoredVehicleJourney"]["MonitoredCall"]={"StopPointRef":"MTA_a","DistanceFromStop":15,"ArrivalProximityText":"at stop"}
+        r=summarize(feed([a]),T,{"a"})
+        self.assertEqual(r["counts"]["validated_direct_distance"],1)
+        self.assertEqual(r["counts"]["provider_at_stop_proximity"],1)
+        self.assertFalse(r["verified_arrival_labels"])
+    def test_missing_extension_diagnostic(self):
+        a=row()
+        a["MonitoredVehicleJourney"]["MonitoredCall"]={"StopPointRef":"MTA_a"}
+        r=summarize(feed([a]),T,{"a"})
+        self.assertEqual(r["counts"]["invalid_distance_extension"],1)
+        self.assertEqual(r["counts"].get("fresh_route_stop_proximity",0),0)

@@ -63,13 +63,21 @@ def summarize(payload,now,allowed_stops):
             if not isinstance(ref,str) or not ref.startswith("MTA_") or ref.removeprefix("MTA_") not in allowed_stops:
                 counts["stop_not_on_route"]+=1;continue
             stage="distance_extension"
-            dist=call["Extensions"]["Distances"]
+            if "DistanceFromStop" in call:
+                meters=call["DistanceFromStop"]
+                proximity=call.get("ArrivalProximityText")
+                layout="direct"
+            else:
+                dist=call["Extensions"]["Distances"]
+                meters=dist["DistanceFromCall"]
+                proximity=dist.get("PresentableDistance")
+                layout="legacy"
             stage="distance_value"
-            meters=dist["DistanceFromCall"]
             if isinstance(meters,bool) or not isinstance(meters,(float,int)) or not math.isfinite(meters) or meters<0:
                 raise ValueError("invalid distance")
             counts["fresh_route_stop_proximity"]+=1
-            if dist.get("PresentableDistance")=="at stop" and meters<=30.48:
+            counts["validated_"+layout+"_distance"]+=1
+            if isinstance(proximity,str) and proximity.strip().lower()=="at stop" and meters<=30.48:
                 counts["provider_at_stop_proximity"]+=1
         except (KeyError,TypeError,ValueError,AttributeError):
             counts["missing_or_invalid_metadata"]+=1

@@ -1,0 +1,69 @@
+"""Verify authorized historical GTFS access without printing keys, URLs or raw data."""
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+from urllib.request import Request,build_opener,HTTPRedirectHandler
+from urllib.error import HTTPError,URLError
+from zipfile import ZipFile
+
+BASE="https://transit.land/api/v2/rest/feed_versions/"
+SHA="44b9897f35b3b0a4a167f3f53f9ff4e5774e0d01"
+FEED="f-dr5r-mtanyctbusmanhattan"
+MAX_META=2*1024*1024
+MAX_ZIP=128*1024*1024
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        return None
+
+def get(suffix,key,limit):
+    if suffix not in (SHA,SHA+"/download"):raise ValueError("unapproved endpoint")
+    try:
+        with build_opener(NoRedirect()).open(Request(BASE+suffix,headers={"apikey":key,"User-Agent":"TransitFlowML/0.1"}),timeout=45) as r:
+            raw=r.read(limit+1)
+            if len(raw)>limit:raise ValueError("response exceeds budget")
+            return r.status,raw
+    except HTTPError as exc:
+        return exc.code,b""
+    except (URLError,OSError):
+        raise RuntimeError("Transitland transport failure") from None
+
+def probe(key,fetch=get):
+    if not isinstance(key,str) or not key.strip():raise ValueError("TRANSITLAND_API_KEY missing")
+    code,raw=fetch(SHA,key,MAX_META)
+    result={"metadata_http_status":code,"authentication_verified":False,"historical_download_verified":False,"arrival_ground_truth_verified":False,"production_promotion":False}
+    if code!=200:
+        result["status"]="METADATA_ACCESS_NOT_VERIFIED"
+        return result
+    try:
+        records=json.loads(raw)["feed_versions"]
+        if len(records)!=1 or records[0]["sha1"]!=SHA or records[0]["feed"]["onestop_id"]!=FEED:
+            raise ValueError("unexpected version metadata")
+        version=records[0]
+    except (ValueError,TypeError,KeyError,IndexError):
+        raise ValueError("unexpected Transitland metadata response") from None
+    result.update(authentication_verified=True,version_sha1=SHA,feed_onestop_id=FEED,
+                  earliest_calendar_date=version.get("earliest_calendar_date"),latest_calendar_date=version.get("latest_calendar_date"))
+    code,raw=fetch(SHA+"/download",key,MAX_ZIP)
+    result["download_http_status"]=code
+    if code!=200:
+        result["status"]="HISTORICAL_DOWNLOAD_NOT_VERIFIED"
+        return result
+    if hashlib.sha1(raw,usedforsecurity=False).hexdigest()!=SHA:
+        raise ValueError("archive SHA1 mismatch")
+    with ZipFile(io.BytesIO(raw)) as z:
+        required={"routes.txt","trips.txt","stops.txt","stop_times.txt"}
+        if not required.issubset(z.namelist()):raise ValueError("missing GTFS tables")
+    result.update(status="HISTORICAL_ARCHIVE_VERIFIED",historical_download_verified=True,
+                  archive_bytes=len(raw),archive_sha256=hashlib.sha256(raw).hexdigest())
+    return result
+
+def main():
+    report=probe(os.environ.get("TRANSITLAND_API_KEY",""))
+    Path("transitland-access-report.json").write_text(json.dumps(report,indent=2))
+    print(json.dumps(report,indent=2))
+    if not report["authentication_verified"]:return 2
+    return 0
+if __name__=="__main__":
+    raise SystemExit(main())

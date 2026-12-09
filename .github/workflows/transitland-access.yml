@@ -1,0 +1,34 @@
+name: Authorized Transitland historical schedule access
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-07-redis
+    paths:
+      - src/transitflow/transitland_probe.py
+      - .github/workflows/transitland-access.yml
+permissions:
+  contents: read
+jobs:
+  access:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verify key and pinned historical entitlement
+        env:
+          TRANSITLAND_API_KEY: ${{ secrets.TRANSITLAND_API_KEY }}
+        run: python -m transitflow.transitland_probe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: transitland-access-evidence
+          path: transitland-access-report.json
+          retention-days: 7

@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 from urllib.request import Request,build_opener,HTTPRedirectHandler
 from urllib.error import HTTPError,URLError
 from zipfile import ZipFile
@@ -17,6 +18,18 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):
         return None
 
+def archive_redirect(url):
+    """Allow one HTTPS cloud-object download; no API key forwarded."""
+    p=urlsplit(url or "")
+    host=p.hostname or ""
+    allowed=(host=="storage.googleapis.com" or host=="s3.amazonaws.com" or
+             host.endswith(".s3.amazonaws.com") or
+             (host.endswith(".amazonaws.com") and any(part=="s3" or part.startswith("s3-") for part in host.split(".")[:-2])) or
+             host.endswith(".storage.googleapis.com"))
+    if p.scheme!="https" or not allowed or p.username or p.password or p.port not in (None,443) or p.fragment or not p.path:
+        raise ValueError("unapproved archive redirect")
+    return url
+
 def get(suffix,key,limit):
     if suffix not in (SHA,SHA+"/download"):raise ValueError("unapproved endpoint")
     try:
@@ -25,7 +38,22 @@ def get(suffix,key,limit):
             if len(raw)>limit:raise ValueError("response exceeds budget")
             return r.status,raw
     except HTTPError as exc:
-        return exc.code,b""
+        code=exc.code
+        if suffix==SHA+"/download" and code in (301,302,303,307,308):
+            try:
+                target=archive_redirect(exc.headers.get("Location"))
+            except ValueError:
+                return code,b""
+            try:
+                with build_opener(NoRedirect()).open(Request(target,headers={"User-Agent":"TransitFlowML/0.1"}),timeout=60) as r:
+                    raw=r.read(limit+1)
+                    if len(raw)>limit:raise ValueError("archive exceeds budget")
+                    return r.status,raw
+            except HTTPError as redirected:
+                return redirected.code,b""
+            except (URLError,OSError):
+                raise RuntimeError("archive transport failure") from None
+        return code,b""
     except (URLError,OSError):
         raise RuntimeError("Transitland transport failure") from None
 

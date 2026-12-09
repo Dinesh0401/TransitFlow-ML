@@ -1,0 +1,3 @@
+# ADR 0001 — local-first vertical slice
+Status: accepted for initial implementation; subject to review.
+Use Python 3.11+ standard library for a normalized event contract and deterministic JSONL replay. Defer Kafka/Spark, online stores and orchestration until actual volume, latency and memory requirements are measured. Alternatives: full Docker stack immediately (high setup cost), notebook only (poor interfaces). Separate source provenance from freshness; replay must not be represented as live. Event identities exclude ingestion time. No paid services approved. Revisit after historical sample and live feed feasibility.

@@ -1,0 +1,52 @@
+name: Bounded authenticated local collector
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-07-redis
+    paths:
+      - .github/workflows/local-collector-smoke.yml
+      - src/transitflow/collector.py
+permissions:
+  contents: read
+jobs:
+  collector:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 127.0.0.1:6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-ingestion.txt -r requirements-redis.txt
+      - name: Execute exactly two authenticated polls
+        env:
+          MTA_BUS_API_KEY: ${{ secrets.MTA_BUS_API_KEY }}
+        run: python -m transitflow.collector --cycles 2 --output collector-status.json
+      - name: Validate aggregate heartbeat
+        run: |
+          python - <<'PY'
+          import json
+          from transitflow.collector_status import status
+          r=json.load(open("collector-status.json"))
+          assert r["state"]=="STOPPED" and r["attempts"]==2 and r["successes"]==2 and r["failures"]==0
+          s=status("collector-status.json")
+          assert s["status"]=="STOPPED" and s["current_ready"] is None
+          print(json.dumps(s,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: collector-aggregate
+          path: collector-status.json
+          retention-days: 7

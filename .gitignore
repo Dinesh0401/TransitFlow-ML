@@ -1,0 +1,19 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+data/
+artifacts/
+*.parquet
+
+# Private source data, reference observations and generated reports
+*.zip
+private/
+private-*.json
+*-report.json
+*-audit.json
+*-evidence.json
+*-preflight.json

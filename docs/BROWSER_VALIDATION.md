@@ -1,0 +1,2 @@
+# Browser integration
+Chromium runs against an actual local uvicorn service on two viewport sizes (1280x800, 390x844). Exercises synthetic baseline response, unsupported live mode, stale observations, malformed JSON, reset/recovery, basic horizontal overflow and no uncaught page exceptions. Screenshots are test artifacts (synthetic only). Reset now clears old prediction output and is disabled during a request. Not a full accessibility/security audit, no trained candidate or live GPS. Run result pending at authoring. No independent agents.

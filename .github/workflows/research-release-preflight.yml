@@ -1,0 +1,54 @@
+name: Local research release preflight
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - engineering/phase-07-redis
+    paths:
+      - .github/workflows/research-release-preflight.yml
+      - src/transitflow/arrival_evidence.py
+      - src/transitflow/calibration_preflight.py
+      - src/transitflow/dashboard.py
+      - src/transitflow/serving.py
+      - compose.yaml
+      - Dockerfile
+      - requirements-*.txt
+      - locks/**
+permissions:
+  contents: read
+jobs:
+  local-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and start isolated local product
+        run: docker compose up -d --build --wait redis web
+      - name: Verify aggregate evidence and no production readiness
+        run: |
+          curl --fail --silent http://127.0.0.1:8000/v1/arrival-evidence > arrival-release-evidence.json
+          curl --fail --silent http://127.0.0.1:8000/health > release-health.json
+          python - <<'PY'
+          import json
+          a=json.load(open('arrival-release-evidence.json'))
+          h=json.load(open('release-health.json'))
+          assert [d['candidates'] for d in a['days']]==[765,0,0,14]
+          assert not a['verified_arrival_labels'] and not a['production_promotion']
+          assert not h['trained_model_loaded'] and not h['stop_eta_supported']
+          PY
+      - name: Read-only fresh calendar preflight
+        run: PYTHONPATH=src python -m transitflow.calibration_preflight | tee calibration-preflight.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: local-research-release-evidence
+          path: |
+            arrival-release-evidence.json
+            release-health.json
+            calibration-preflight.json
+          retention-days: 7
+      - name: Shut down local test
+        if: always()
+        run: docker compose down -v

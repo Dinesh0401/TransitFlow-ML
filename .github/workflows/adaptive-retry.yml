@@ -1,0 +1,35 @@
+name: Adaptive calibration data availability recovery
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - engineering/phase-07-redis
+    paths:
+      - src/transitflow/adaptive_retry.py
+      - .github/workflows/adaptive-retry.yml
+permissions:
+  contents: read
+jobs:
+  adaptive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PYTHONPATH: src
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-ingestion.txt -r requirements-ml.txt
+      - run: python -m transitflow.adaptive_retry
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adaptive-retry-evidence
+          path: |
+            adaptive-preflight.json
+            adaptive-report.json
+            adaptive-decision.json
+          retention-days: 7

@@ -21,8 +21,9 @@ class Example:
     target: float
     features: tuple
     persistence: float
+    sequence: tuple = ()
 
-def build_examples(observations, max_rows=100000, *, delay_seconds=0, drop_percent=0):
+def build_examples(observations, max_rows=100000, *, delay_seconds=0, drop_percent=0, include_sequence=False):
     """Stress only the feature stream; retain unmodified archival target lookup."""
     if type(delay_seconds) is not int or not 0 <= delay_seconds <= 300:
         raise ValueError("invalid simulated delay")
@@ -74,6 +75,12 @@ def build_examples(observations, max_rows=100000, *, delay_seconds=0, drop_perce
             except ValueError:
                 continue
             speed,age=features[2:4]
+            sequence=()
+            if include_sequence:
+                from .sequence import history_features
+                sequence=history_features(known,known_times,asof)
+                if sequence is None:
+                    continue
             last_prediction = current_t
             target_i = bisect_left(times,asof+timedelta(seconds=60))
             if target_i == len(times) or times[target_i] > asof+timedelta(seconds=90):
@@ -86,7 +93,7 @@ def build_examples(observations, max_rows=100000, *, delay_seconds=0, drop_perce
             displacement = distance_m(current.event,future.event)
             if displacement/horizon > 35:
                 continue
-            out.append(Example(asof,future.available_at,displacement,features,speed*(75+age)))
+            out.append(Example(asof,future.available_at,displacement,features,speed*(75+age),sequence))
     return sorted(out,key=lambda x:x.asof)
 
 def temporal_split(examples):
